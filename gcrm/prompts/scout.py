@@ -1,5 +1,6 @@
 import json
 
+from gcrm.prompts.fence import UNTRUSTED_RULE, fence
 from gcrm.vertical import ANTI_SIGNALS, FIT_SIGNALS
 
 
@@ -41,12 +42,13 @@ def score_organization_prompt(mission, organization: dict, city_context: dict | 
         f"If the website is thin or no content was fetched, use whatever is in "
         f"the notes field and answer 'unsure'.\n\n"
         f"Be specific in your reasoning — quote language from the website or notes, "
-        f"name specific details that tipped the decision."
+        f"name specific details that tipped the decision.\n\n"
+        f"{UNTRUSTED_RULE}"
     )
     organization_json = json.dumps(organization, ensure_ascii=False, indent=2)
     user = (
         f"Evaluate this contact:\n\n"
-        f"{organization_json}\n\n"
+        f"{fence('CONTACT DATA', organization_json)}\n\n"
         f"Return a JSON object with EXACTLY these keys:\n"
         f"- outcome: one of 'fit' | 'unsure' | 'no_fit' — judged on everything EXCEPT size;\n"
         f"  company size is checked separately from the two size fields below\n"

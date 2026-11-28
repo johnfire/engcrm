@@ -5,6 +5,7 @@ extraction, minus the image handling.
 import logging
 
 from gcrm.json_parsing import parse_llm_json
+from gcrm.prompts.fence import UNTRUSTED_RULE, fence
 from gcrm.prompts.person_email import PERSON_EMAIL_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
@@ -49,8 +50,8 @@ def extract_person_from_email(text: str) -> dict:
 
     try:
         resp = get_llm(_EXTRACT_MODEL).invoke([
-            SystemMessage(content=PERSON_EMAIL_SYSTEM_PROMPT),
-            HumanMessage(content=text),
+            SystemMessage(content=f"{PERSON_EMAIL_SYSTEM_PROMPT}\n\n{UNTRUSTED_RULE}"),
+            HumanMessage(content=fence("EMAIL", text)),
         ])
         fields = parse_llm_json(_content_to_text(resp.content))
         usage = getattr(resp, "usage_metadata", None) or {}

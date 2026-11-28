@@ -6,6 +6,8 @@ Lives in the shared gcrm package so the enrichment agent (a thin re-export
 shim) and any other caller share exactly one source of truth.
 """
 
+from gcrm.prompts.fence import UNTRUSTED_RULE, fence
+
 
 def build_search_query(organization: dict) -> str:
     """
@@ -44,7 +46,8 @@ def enrich_organization_prompt(
         "For email: only return a direct contact email (e.g. info@business.de). "
         "Ignore generic form URLs, social media links, and placeholder addresses. "
         "Do not invent or guess. Return null for any field not clearly found. "
-        "Return ONLY the JSON object, no explanation."
+        "Return ONLY the JSON object, no explanation. "
+        + UNTRUSTED_RULE
     )
 
     snippets = "\n\n".join(
@@ -57,11 +60,11 @@ def enrich_organization_prompt(
         f"City: {organization['city']}\n"
         f"Country: {organization.get('country', 'DE')}\n"
         f"Type: {organization.get('type', '')}\n\n"
-        f"Search snippets:\n{snippets}"
+        f"Search snippets:\n{fence('SEARCH RESULTS', snippets)}"
     )
 
     if page_texts:
-        user += "\n\nPage content:\n" + "\n\n".join(page_texts)
+        user += "\n\nPage content:\n" + fence("PAGE CONTENT", "\n\n".join(page_texts))
 
     return system, user
 
@@ -85,7 +88,8 @@ def find_people_prompt(
         "associated with this business — never invent a name. Prefer data from "
         "page content (Team/Über uns/Impressum pages) over search snippets. "
         "Return an empty array if no named individuals are found. "
-        "Return ONLY the JSON array, no explanation."
+        "Return ONLY the JSON array, no explanation. "
+        + UNTRUSTED_RULE
     )
 
     snippets = "\n\n".join(
@@ -97,10 +101,10 @@ def find_people_prompt(
         f"Business: {organization.get('name', '')}\n"
         f"City: {organization.get('city', '')}\n"
         f"Country: {organization.get('country', 'DE')}\n\n"
-        f"Search snippets:\n{snippets}"
+        f"Search snippets:\n{fence('SEARCH RESULTS', snippets)}"
     )
 
     if page_texts:
-        user += "\n\nPage content:\n" + "\n\n".join(page_texts)
+        user += "\n\nPage content:\n" + fence("PAGE CONTENT", "\n\n".join(page_texts))
 
     return system, user

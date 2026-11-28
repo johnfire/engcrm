@@ -33,6 +33,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from gcrm.config import CHEAP_LLM
 from gcrm.db.connection import db, serialize_row
+from gcrm.prompts.fence import UNTRUSTED_RULE, fence
 from gcrm.tools.costs import record_crawler
 from gcrm.tools.llm import get_llm
 from gcrm.tools.search import fetch_page as legacy_fetch_page
@@ -654,11 +655,12 @@ def _llm_extract_company(
     system = (
         "You are a research analyst extracting facts from a company's website. "
         "Return ONLY valid JSON. Never hallucinate information not present in the source. "
-        "If a fact cannot be confirmed from the pages provided, omit it."
+        "If a fact cannot be confirmed from the pages provided, omit it. "
+        + UNTRUSTED_RULE
     )
     user = (
         f"Analyse the following content from {company_name}'s website ({domain}) in {city}.\n\n"
-        f"PAGE CONTENT:\n<<<CONTENT>>>\n{content}\n<<<END CONTENT>>>\n\n"
+        f"PAGE CONTENT:\n{fence('PAGE CONTENT', content)}\n\n"
         "Return a JSON object with exactly these keys:\n"
         '- company_summary: 2-4 sentences describing what the company does, their '
         "industry, size indicators if visible (e.g. 'family business', 'team of 15'), "

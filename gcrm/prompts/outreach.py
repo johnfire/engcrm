@@ -1,5 +1,7 @@
 import json
 
+from gcrm.prompts.fence import UNTRUSTED_RULE, fence
+
 OPT_OUT_LINE = {
     "de": "Wenn Sie keine weiteren Nachrichten wünschen, antworten Sie bitte mit 'Abmelden'.",
     "en": "If you'd prefer not to receive further messages, please reply with 'Unsubscribe'.",
@@ -50,7 +52,8 @@ def draft_email_prompt(
         f"Before writing, read everything provided — the contact details, research notes, "
         f"scout reasoning, previous interactions, and the contact's website content. "
         f"Use specific details from this research to make the email feel personal and genuine. "
-        f"A generic email will be ignored. A specific, warm, direct email might open a door."
+        f"A generic email will be ignored. A specific, warm, direct email might open a door.\n\n"
+        f"{UNTRUSTED_RULE}"
     )
 
     organization_section = json.dumps(organization, ensure_ascii=False, indent=2)
@@ -69,7 +72,7 @@ def draft_email_prompt(
     if website_content:
         website_section = (
             f"Website content (read this carefully — use specific details in the email):\n"
-            f"{website_content[:3000]}"
+            f"{fence('WEBSITE', website_content[:3000])}"
         )
     else:
         website_section = "Website content: not available — rely on the notes and contact details."
@@ -143,13 +146,14 @@ def draft_reply_prompt(mission, organization: dict, message: dict, language: str
     opt_out = OPT_OUT_LINE.get(language, OPT_OUT_LINE["en"])
     system = (
         f"You are {mission.identity}.\n"
-        f"Outreach style: {mission.outreach_style}"
+        f"Outreach style: {mission.outreach_style}\n\n"
+        f"{UNTRUSTED_RULE}"
     )
     user = (
         f"Write a warm, enthusiastic reply to this clearly interested message from {organization.get('name')} "
         f"({organization.get('city')}).\n"
         f"Write entirely in language code: {language}\n\n"
-        f"Their message:\nSubject: {message.get('subject')}\n{message.get('body', '')}\n\n"
+        f"Their message:\n{fence('EMAIL', 'Subject: ' + str(message.get('subject') or '') + chr(10) + str(message.get('body') or ''))}\n\n"
         f"The reply should:\n"
         f"- Respond warmly and match their energy\n"
         f"- Propose a concrete next step (a visit, video call, or sending materials)\n"
@@ -167,13 +171,14 @@ def draft_warm_reply_prompt(mission, organization: dict, message: dict, language
     opt_out = OPT_OUT_LINE.get(language, OPT_OUT_LINE["en"])
     system = (
         f"You are {mission.identity}.\n"
-        f"Outreach style: {mission.outreach_style}"
+        f"Outreach style: {mission.outreach_style}\n\n"
+        f"{UNTRUSTED_RULE}"
     )
     user = (
         f"Write a gentle, low-pressure reply to this friendly-but-uncommitted message from {organization.get('name')} "
         f"({organization.get('city')}).\n"
         f"Write entirely in language code: {language}\n\n"
-        f"Their message:\nSubject: {message.get('subject')}\n{message.get('body', '')}\n\n"
+        f"Their message:\n{fence('EMAIL', 'Subject: ' + str(message.get('subject') or '') + chr(10) + str(message.get('body') or ''))}\n\n"
         f"The reply should:\n"
         f"- Be warm and appreciative — don't push for commitment\n"
         f"- Keep the door open naturally (e.g. mention you'll be in the area, or invite them to reach out whenever)\n"
