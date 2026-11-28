@@ -290,9 +290,16 @@ trailing `# vX` comment.
 - **`ADMIN_PASSWORD` is already unset** in production: not in `.env`, not in `.runtime/app.env`, not in
   the running app. The break-glass login is off. All 3 active admin accounts have 2FA turned off; turning
   it on is a choice for each account holder (it is opt-in by design).
+- **Apache (step 0.4).** (a) The vhost uses mod_proxy's default, which *appends* the client address to
+  `X-Forwarded-For`, so `client_key` taking the last entry is right. (b) `LimitRequestBody 27262976` is now
+  in `engcrm-le-ssl.conf`; a 28 MB POST is stopped with 0 body bytes forwarded (Apache answers 500, not
+  413, through the proxy). **New finding:** real traffic reaches the container from the Docker bridge
+  gateway `172.23.0.1` (the 127.0.0.1 requests are the healthcheck), and `TRUSTED_PROXY_IPS` defaults to
+  127.0.0.1/::1, so the forwarded address is never used and every client shares one login rate-limit
+  bucket — 10 failed logins a minute from anyone lock everyone out for that minute.
 
 **Still open** (needs a decision, an operator, or a bigger design): Maps key
-restrictions; Apache body limit and `X-Forwarded-For`; branch protection; host
+restrictions; `TRUSTED_PROXY_IPS` (see below); branch protection; host
 fingerprint secret; real people's data in the public repo;
 suppression for people/addresses and the curiosity-email opt-out line; encrypted or link-only backups
 and off-host dumps; DNS pinning and response-size caps in the fetcher; forgot-password response timing
