@@ -41,6 +41,7 @@ import { ValueRatings } from "../../components/ValueRatings";
 import { ActivityEntry } from "../../components/ActivityEntry";
 import { SalesCard } from "../../components/SalesCard";
 import { LocalRecordDetail } from "../../components/local-record-detail";
+import { routeId } from "../../services/route-params";
 
 export default function OrganizationDetailScreen() {
   const { sync_id: syncId } = useLocalSearchParams<{ sync_id?: string }>();
@@ -50,8 +51,9 @@ export default function OrganizationDetailScreen() {
 function OnlineOrganizationDetailScreen() {
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const organizationId = routeId(id) ?? 0;
   const [organization, setContact] = useState<OrganizationDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(organizationId !== 0)  // a malformed link id shows "not found" at once;
   const [loadError, setLoadError] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [analysis, setAnalysis] = useState<OpportunityAnalysis | null>(null);
@@ -65,7 +67,7 @@ function OnlineOrganizationDetailScreen() {
 
   const load = useCallback(
     () =>
-      fetchOrganization(Number(id))
+      !organizationId ? Promise.resolve() : fetchOrganization(organizationId)
         .then((loaded) => {
           setContact(loaded);
           setAnalysis(loaded.opportunity_analysis);
@@ -73,16 +75,16 @@ function OnlineOrganizationDetailScreen() {
         })
         .catch(() => setLoadError(true))
         .finally(() => setLoading(false)),
-    [id],
+    [organizationId],
   );
 
   // Load now, and again whenever a note or stage change was saved elsewhere (the meeting log).
   useEffect(() => {
     load();
-    return onChanged(organizationKey(Number(id)), () => {
+    return onChanged(organizationKey(organizationId), () => {
       load();
     });
-  }, [id, load]);
+  }, [organizationId, load]);
 
   function confirmDeleteNote(noteId: number) {
     Alert.alert(t("meeting.deleteNoteConfirm"), undefined, [
@@ -91,7 +93,7 @@ function OnlineOrganizationDetailScreen() {
         text: t("meeting.deleteNote"),
         style: "destructive",
         onPress: () => {
-          deleteOrganizationNote(Number(id), noteId)
+          deleteOrganizationNote(organizationId, noteId)
             .catch(() => undefined)
             .finally(() => {
               load();
@@ -105,7 +107,7 @@ function OnlineOrganizationDetailScreen() {
     setAnalyzing(true);
     setAnalysisError(false);
     try {
-      setAnalysis(await runOpportunityAnalysis(Number(id)));
+      setAnalysis(await runOpportunityAnalysis(organizationId));
     } catch {
       setAnalysisError(true);
     } finally {
@@ -114,14 +116,14 @@ function OnlineOrganizationDetailScreen() {
   }
 
   async function handlePrioritySave(priority: number | null) {
-    const storedPriority = await updatePersonalPriority(Number(id), priority);
+    const storedPriority = await updatePersonalPriority(organizationId, priority);
     setContact((current) =>
       current ? { ...current, personal_priority: storedPriority } : current,
     );
   }
 
   async function handleValueSave(horizon: ValueHorizon, value: number | null) {
-    const stored = await updateValueRating("organization", Number(id), horizon, value);
+    const stored = await updateValueRating("organization", organizationId, horizon, value);
     const field = horizon === "short-term" ? "short_term_value" : "long_term_value";
     setContact((current) => (current ? { ...current, [field]: stored } : current));
   }

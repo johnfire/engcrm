@@ -32,6 +32,7 @@ import { NameWithId } from "../../components/NameWithId";
 import { formatDay } from "../../services/dates";
 import { ValueRatings } from "../../components/ValueRatings";
 import { LocalRecordDetail } from "../../components/local-record-detail";
+import { routeId } from "../../services/route-params";
 
 export default function PersonDetailScreen() {
   const { sync_id: syncId } = useLocalSearchParams<{ sync_id?: string }>();
@@ -41,8 +42,9 @@ export default function PersonDetailScreen() {
 function OnlinePersonDetailScreen() {
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const personId = routeId(id) ?? 0;
   const [person, setPerson] = useState<Person | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(personId !== 0)  // a malformed link id shows "not found" at once;
   const [loadError, setLoadError] = useState(false);
   const router = useRouter();
   const [isAdmin, setIsAdmin] = useState(false);
@@ -55,22 +57,22 @@ function OnlinePersonDetailScreen() {
 
   const load = useCallback(
     () =>
-      fetchPerson(Number(id))
+      !personId ? Promise.resolve() : fetchPerson(personId)
         .then((loaded) => {
           setPerson(loaded);
           setLoadError(false);
         })
         .catch(() => setLoadError(true))
         .finally(() => setLoading(false)),
-    [id],
+    [personId],
   );
 
   useEffect(() => {
     load();
-    return onChanged(personKey(Number(id)), () => {
+    return onChanged(personKey(personId), () => {
       load();
     });
-  }, [id, load]);
+  }, [personId, load]);
 
   function openOrganization(organizationId: number) {
     router.push({ pathname: "/(drawer)/organization-detail", params: { id: String(organizationId) } });
@@ -115,7 +117,7 @@ function OnlinePersonDetailScreen() {
           setDeleting(true);
           setDeleteError(false);
           try {
-            await deletePerson(Number(id));
+            await deletePerson(personId);
             if (router.canGoBack()) router.back();
             else router.replace("/people");
           } catch {
@@ -128,12 +130,12 @@ function OnlinePersonDetailScreen() {
   }
 
   async function saveRating(rating: number | null) {
-    const stored = await updatePersonValueRating(Number(id), rating);
+    const stored = await updatePersonValueRating(personId, rating);
     setPerson((current) => (current ? { ...current, value_rating: stored } : current));
   }
 
   async function saveValue(horizon: ValueHorizon, value: number | null) {
-    const stored = await updateValueRating("person", Number(id), horizon, value);
+    const stored = await updateValueRating("person", personId, horizon, value);
     const field = horizon === "short-term" ? "short_term_value" : "long_term_value";
     setPerson((current) => (current ? { ...current, [field]: stored } : current));
   }

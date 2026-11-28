@@ -36,6 +36,7 @@ import { changeDeal, Deal, defaultLogOffer, fetchDeals, fetchOffers, Offer, setD
 import { formatDay, parseDay } from "../../services/dates";
 import { ACTIVITY_METHODS as METHODS, PERSON_ACTIVITY_METHOD as PERSON_METHOD } from "../../services/activityMethods";
 import { LocalActivityForm } from "../../components/local-activity-form";
+import { routeId } from "../../services/route-params";
 
 /** The typed day as ISO for the server: null for blank (today), undefined when it is
  *  not a day, or is in the future. */
@@ -63,9 +64,15 @@ type Kind = "organization" | "person";
  * has it, so a dropped connection loses nothing.
  */
 export default function LogMeetingScreen() {
-  const params = useLocalSearchParams<{ kind?: Kind; sync_id?: string }>();
-  return params.sync_id ? <LocalActivityForm kind={params.kind === "person" ? "person" : "organization"} syncId={params.sync_id} />
-    : <OnlineLogMeetingScreen />;
+  const params = useLocalSearchParams<{ kind?: Kind; sync_id?: string; id?: string }>();
+  if (params.sync_id) return <LocalActivityForm kind={params.kind === "person" ? "person" : "organization"} syncId={params.sync_id} />;
+  return routeId(params.id) === null ? <UnknownRecord /> : <OnlineLogMeetingScreen />;
+}
+
+/** A link with a missing or malformed id: say so instead of saving against record 0. */
+function UnknownRecord() {
+  const { t } = useTranslation();
+  return <View style={styles.container}><Text style={styles.label}>{t("organizationDetail.notFound")}</Text></View>;
 }
 
 function OnlineLogMeetingScreen() {
@@ -73,7 +80,7 @@ function OnlineLogMeetingScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ kind: Kind; id: string; name?: string }>();
   const kind: Kind = params.kind === "person" ? "person" : "organization";
-  const targetId = Number(params.id);
+  const targetId = routeId(params.id) ?? 0;
   const draftKey = `${kind}:${targetId}`;
 
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);

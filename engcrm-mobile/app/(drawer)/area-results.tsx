@@ -4,6 +4,7 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { AppleMaps, GoogleMaps } from "expo-maps";
 import { AreaOrganization, fetchAreaOrganizations } from "../../services/api";
 import { useTranslation } from "../../i18n/I18nContext";
+import { routeId } from "../../services/route-params";
 
 export default function AreaResultsScreen() {
   const router = useRouter();
@@ -18,7 +19,9 @@ export default function AreaResultsScreen() {
     setLoading(true);
     setError(null);
     try {
-      setOrganizations(await fetchAreaOrganizations(Number(areaId)));
+      const area = routeId(areaId);
+      if (area === null) throw new Error(t("common.tryAgain"));
+      setOrganizations(await fetchAreaOrganizations(area));
     } catch (caught: any) {
       setError(caught?.message || t("common.tryAgain"));
     } finally {

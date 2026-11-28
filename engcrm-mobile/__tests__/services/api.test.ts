@@ -23,6 +23,18 @@ describe("api service", () => {
   });
 });
 
+describe("a request path built from a crafted link", () => {
+  it("is refused before anything is sent", async () => {
+    const adapter = jest.fn(() => Promise.resolve({ data: {}, status: 200, statusText: "OK", headers: {}, config: {} }));
+    client.defaults.adapter = adapter as never;
+    await expect(client.get("/api/contacts/1/../../users")).rejects.toThrow(/unsafe request path/i);
+    await expect(client.get("https://elsewhere.example/api/x")).rejects.toThrow(/unsafe request path/i);
+    expect(adapter).not.toHaveBeenCalled();
+    await client.get("/api/contacts/5");
+    expect(adapter).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("a revoked or expired token", () => {
   const rejectWith401 = (config: { url?: string }) =>
     Promise.reject(Object.assign(new Error("Unauthorized"), { config, response: { status: 401 }, isAxiosError: true }));

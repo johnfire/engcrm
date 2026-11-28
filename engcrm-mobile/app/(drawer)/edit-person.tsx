@@ -14,6 +14,7 @@ import { RecordForm, Values } from "../../components/RecordForm";
 import { useTranslation } from "../../i18n/I18nContext";
 import { LocalRecordEdit } from "../../components/local-record-edit";
 import { LocalRecordCreate } from "../../components/local-record-create";
+import { routeId } from "../../services/route-params";
 
 const VALUE_KEYS = PERSON_FIELDS.map((field) => field.key);
 
@@ -41,8 +42,8 @@ function OnlineEditPersonScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; name?: string; companyId?: string; companyName?: string }>();
-  const id = params.id ? Number(params.id) : null;
-  const companyId = params.companyId ? Number(params.companyId) : null;
+  const id = routeId(params.id);
+  const companyId = routeId(params.companyId);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [person, setPerson] = useState<Person | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);

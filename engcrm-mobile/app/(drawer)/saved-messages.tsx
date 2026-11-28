@@ -4,6 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 import { SavedMessageLibrary } from "../../components/saved-message-library";
 import { useTranslation } from "../../i18n/I18nContext";
 import { fetchPerson, Person } from "../../services/api";
+import { routeId } from "../../services/route-params";
 
 export default function SavedMessagesScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -12,7 +13,9 @@ export default function SavedMessagesScreen() {
   const contact = loaded?.id === id ? loaded.person : null;
   useEffect(() => {
     let active = true;
-    fetchPerson(Number(id)).then((person) => { if (active) setLoaded({ id, person }); })
+    const personId = routeId(id);
+    (personId === null ? Promise.reject(new Error("no person")) : fetchPerson(personId))
+      .then((person) => { if (active) setLoaded({ id, person }); })
       .catch(() => { if (active) setLoaded({ id, person: null }); });
     return () => { active = false; };
   }, [id]);

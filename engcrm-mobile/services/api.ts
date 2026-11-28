@@ -6,6 +6,7 @@ import { Server, serverForEmail } from "./reviewer-routing";
 import { OrganizationStatus, PipelineStage } from "./organizationState";
 import type { DealChip } from "./deals";
 import { API_BASE, baseForServer } from "./api-origin";
+import { unsafeApiPath } from "./route-params";
 
 export { API_BASE } from "./api-origin";
 
@@ -20,6 +21,9 @@ export function buildHeaders(token: string | null): Record<string, string> {
 export const client = axios.create({ baseURL: API_BASE });
 
 client.interceptors.request.use(async (config) => {
+  // Paths are built from route params, and engcrm:// links can carry anything; never let one
+  // reach another API path or another host with the user's token.
+  if (unsafeApiPath(config.url ?? "")) throw new Error("Unsafe request path refused");
   if (config.url === "/api/auth/token") return config;
   const { token, server } = await getSession();
   config.baseURL = baseForServer(server);

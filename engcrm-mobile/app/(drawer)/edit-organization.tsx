@@ -21,6 +21,7 @@ import { RecordForm, Values } from "../../components/RecordForm";
 import { useTranslation } from "../../i18n/I18nContext";
 import { LocalRecordEdit } from "../../components/local-record-edit";
 import { LocalRecordCreate } from "../../components/local-record-create";
+import { routeId } from "../../services/route-params";
 
 const VALUE_KEYS = ORGANIZATION_FIELDS.map((field) => field.key);
 
@@ -67,7 +68,7 @@ function OnlineEditOrganizationScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; name?: string }>();
-  const id = params.id ? Number(params.id) : null;
+  const id = routeId(params.id);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [organization, setOrganization] = useState<OrganizationDetail | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);

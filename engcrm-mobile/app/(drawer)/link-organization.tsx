@@ -6,6 +6,7 @@ import { fetchOrganizations, Organization, setPersonOrganization } from "../../s
 import { getRole } from "../../services/auth";
 import { notifyChanged, personKey } from "../../services/refreshBus";
 import { useTranslation } from "../../i18n/I18nContext";
+import { routeId } from "../../services/route-params";
 
 /**
  * Link a person to the organization they work at, as the web's "Link / change" page
@@ -16,8 +17,8 @@ export default function LinkOrganizationScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string; name?: string; q?: string; current?: string }>();
-  const personId = Number(params.id);
-  const current = params.current ? Number(params.current) : null;
+  const personId = routeId(params.id) ?? 0;
+  const current = routeId(params.current);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [query, setQuery] = useState(params.q ?? "");
   const [results, setResults] = useState<Organization[]>([]);
@@ -56,6 +57,10 @@ export default function LinkOrganizationScreen() {
   }, [query]);
 
   async function link(organizationId: number) {
+    if (!personId) {  // a link with a missing or malformed person id
+      setError(t("recordForm.saveFailed"));
+      return;
+    }
     setLinking(organizationId);
     setError(null);
     try {

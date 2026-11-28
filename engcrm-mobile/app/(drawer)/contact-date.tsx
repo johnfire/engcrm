@@ -5,13 +5,15 @@ import { ContactKind } from "../../services/contact-feed";
 import { formatDay } from "../../services/dates";
 import { dateInDays } from "../../services/followUps";
 import { useContactDate } from "../../services/use-contact-date";
+import { routeId } from "../../services/route-params";
 
 export default function ContactDateScreen() {
   const params = useLocalSearchParams<{ kind: string; id: string }>();
   const { t } = useTranslation();
-  if (!["person", "organization"].includes(params.kind) || !Number.isInteger(Number(params.id)) || Number(params.id) < 1)
+  const id = routeId(params.id);
+  if (!["person", "organization"].includes(params.kind) || id === null)
     return <Text style={styles.error}>{t("contactDate.loadFailed")}</Text>;
-  return <ContactDateForm kind={params.kind as ContactKind} id={Number(params.id)} />;
+  return <ContactDateForm kind={params.kind as ContactKind} id={id} />;
 }
 
 function ContactDateForm({ kind, id }: { kind: ContactKind; id: number }) {
