@@ -349,21 +349,23 @@ What remains, by who has to act:
 
 | Item | Where |
 | --- | --- |
-| Deterministic opt-out keywords; authserv-id check on inbound mail | After fix 1; needs the Postfix header behaviour (not started) |
-| Fetcher: DNS pinning, response-size caps, redirects followed by Crawl4AI | `gcrm/tools/search.py`, Crawl4AI fetcher |
-| Forgot-password response timing (SMTP work only for real accounts) | auth |
-| Generated password shown via the session cookie | users / auth |
-| Server-side token revocation on mobile sign-out | API + mobile |
-| Deep-link id validation | mobile |
-| Unthrottled invalid MCP tokens | MCP auth (check whether 26 Nov's admin-only change covered it) |
-| Unfenced untrusted text in some prompts | agents |
-| `db` / `db-backup` container hardening and log limits | `docker-compose.yml` |
-| `confirm_sign` status/link validation | contracts |
+| Deterministic opt-out keywords; authserv-id check on inbound mail | After fix 1; needs the Postfix header behaviour and Chris's OK (compliance) |
+| Crawl4AI: redirects and subresources the browser follows | Only if the Crawl4AI package is installed (it is not) |
+| Generated password shown via the session cookie | users / auth — needs Chris's call on how a new password is shown |
+| Server-side token revocation on mobile sign-out | API + mobile — needs Chris's call: this phone only, or all devices |
 
 ### Noticed on 28 Nov, outside the audit
 
 | Item | Notes |
 | --- | --- |
-| `/reviewer/api/` on the public vhost proxies to the review app (port 18197) | Check it is meant to be public |
+| `/reviewer/api/` → Google Play reviewer instance (`/opt/engcrm-review`) | Intentional (docs/google-play-reviewer.md), but it runs a 6-day-old `engcrm:latest` without the 28 Nov fixes. If the Play review is over: disable the reviewer account and remove the route; otherwise update its image |
 | Orphan container `engcrm-whisper` | Running, no longer in the compose file |
-| Open Brain edge function: `?key=` URL parameter, `===` compare, table RLS | In the `open-brain` repo, not here |
+| Open Brain: deploy the constant-time key compare | Committed in `open-brain` (d4a4bb8), not deployed: the CLI has no login. Chris: `supabase login`, then `supabase functions deploy open-brain-mcp --project-ref qaonmvqhlvrrvfkqcjbf --use-api` |
+| Open Brain: any Supabase login token is accepted besides the key | 0 accounts exist today, so unused; make sure **sign-ups are off** (Supabase → Authentication → Sign In / Providers). RLS: every public table has it, nothing readable with the anon key |
+| Open Brain: `?key=` URL parameter | Keys in URLs land in logs; drop it once no client uses it |
+
+### Done on 28 Nov (evening), from the build list
+
+MCP failed-token throttle (35f6cf8) · forgot-password timing (b0193ae) · sign confirm lock/status/link
+(fb1e3f8) · mobile link ids + unsafe-path guard (a31bec1) · prompt fencing (18fa3b8) · fetcher DNS pinning
+and 2 MB cap (de914af) · compose log limits + no-new-privileges for db/db-backup (2cd64c8).
