@@ -25,12 +25,14 @@ from psycopg2.extras import Json
 from pydantic import BaseModel, Field
 
 from gcrm.api.jwt_auth import require_jwt_admin
+from gcrm.api.routers.api_cards import validate_capture_organization
 from gcrm.config import CARD_IMAGE_RETENTION_DAYS, MAX_UPLOAD_BYTES
 from gcrm.db.connection import db
 from gcrm.sources import SIGN_SCAN
 from gcrm.tools import cards, signs
 from gcrm.tools.db_audit import log_audit
 from gcrm.tools.db_interactions import log_meeting_note
+from gcrm.workspace_context import get_workspace_id
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/signs", tags=["mobile-signs"])
@@ -162,38 +164,47 @@ def confirm_sign(
     background: BackgroundTasks,
     _role: str = Depends(require_jwt_admin),
 ) -> dict:
-    """Promote the confirmed business to a contact, then research it in the background."""
+    """Promote the confirmed business to a contact, then research it in the background.
+
+    Same rules as the business-card confirm: the capture row is locked for the whole step, so
+    two confirms at once cannot both create an organization; only a capture still waiting for
+    review can be confirmed (a discarded one has lost its image); and a linked organization
+    must exist in this workspace."""
     with db() as conn:
         cur = conn.cursor()
         cur.execute(
             "SELECT id, status, image_path, extracted, place_json "
-            "FROM card_captures WHERE id=%s AND kind='sign'",
-            (capture_id,),
+            "FROM card_captures WHERE id=%s AND kind='sign' "
+            "AND COALESCE(workspace_id, (SELECT id FROM workspaces WHERE slug='default'))="
+            "COALESCE(%s, (SELECT id FROM workspaces WHERE slug='default')) "
+            "FOR UPDATE",
+            (capture_id, get_workspace_id()),
         )
         cap = cur.fetchone()
-    if not cap:
-        raise HTTPException(status_code=404, detail="Capture not found")
-    if cap["status"] == "confirmed":
-        raise HTTPException(status_code=409, detail="Already confirmed")
+        if not cap:
+            raise HTTPException(status_code=404, detail="Capture not found")
+        if cap["status"] == "confirmed":
+            raise HTTPException(status_code=409, detail="Already confirmed")
+        if cap["status"] != "pending_review":
+            raise HTTPException(status_code=409, detail="Capture is no longer pending review")
 
-    name = body.business_name.strip()
-    if not name:
-        raise HTTPException(status_code=400, detail="business_name is required")
+        name = body.business_name.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="business_name is required")
 
-    if body.link_to_contact_id:
-        contact_id = body.link_to_contact_id
-    else:
-        place = cap["place_json"] if body.accept_place else None
-        organization_fields = signs.build_organization_fields(name, cap["extracted"] or {}, place, town=body.town)
-        contact_id = cards.promote_to_organization(organization_fields, source=SIGN_SCAN)
-        if contact_id == 0:  # save_organization deduped — link to the existing match
-            dup = cards.find_possible_duplicate(organization_fields)
-            if not dup:
-                raise HTTPException(status_code=409, detail="Duplicate contact, no match resolved")
-            contact_id = dup["id"]
+        if body.link_to_contact_id:
+            validate_capture_organization(cur, body.link_to_contact_id)
+            contact_id = body.link_to_contact_id
+        else:
+            place = cap["place_json"] if body.accept_place else None
+            organization_fields = signs.build_organization_fields(name, cap["extracted"] or {}, place, town=body.town)
+            contact_id = cards.promote_to_organization(organization_fields, source=SIGN_SCAN)
+            if contact_id == 0:  # save_organization deduped — link to the existing match
+                dup = cards.find_possible_duplicate(organization_fields)
+                if not dup:
+                    raise HTTPException(status_code=409, detail="Duplicate contact, no match resolved")
+                contact_id = dup["id"]
 
-    with db() as conn:
-        cur = conn.cursor()
         cur.execute(
             "UPDATE card_captures SET status='confirmed', contact_id=%s, updated_at=NOW() WHERE id=%s",
             (contact_id, capture_id),

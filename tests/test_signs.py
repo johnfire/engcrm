@@ -238,6 +238,55 @@ class TestConfirmEndpoint:
         assert r.status_code == 400
 
 
+class TestConfirmGuards:
+    """Only a capture still waiting for review can be confirmed, and a linked organization
+    must exist in this workspace — the same rules as the business-card confirm."""
+    PENDING = {"id": 5, "status": "pending_review", "image_path": None,
+               "extracted": {"business_name": "Bäckerei Roth"}, "place_json": None}
+
+    def _post(self, fetchone_rows, body):
+        conn, cur = make_mock_conn()
+        cur.fetchone.side_effect = fetchone_rows
+        with patch("gcrm.api.routers.api_signs.db") as mock_db, \
+             patch("gcrm.tools.cards.promote_to_organization", return_value=42) as mpromote, \
+             patch("gcrm.tools.signs.research_business") as mresearch:
+            mock_db.return_value.__enter__.return_value = conn
+            r = client.post("/api/signs/5/confirm", headers=AUTH, json={"business_name": "Bäckerei Roth", **body})
+        return r, cur, mpromote, mresearch
+
+    def test_a_discarded_capture_cannot_be_confirmed(self):
+        r, _, mpromote, mresearch = self._post([{**self.PENDING, "status": "discarded"}], {})
+        assert r.status_code == 409
+        mpromote.assert_not_called()
+        mresearch.assert_not_called()
+
+    def test_an_already_confirmed_capture_is_refused(self):
+        r, _, mpromote, _ = self._post([{**self.PENDING, "status": "confirmed"}], {})
+        assert r.status_code == 409
+        mpromote.assert_not_called()
+
+    def test_the_capture_row_is_locked_and_scoped_to_the_workspace(self):
+        """Two confirms at once must not both pass the status check."""
+        _, cur, _, _ = self._post([dict(self.PENDING)], {})
+        first_sql = cur.execute.call_args_list[0].args[0]
+        assert "FOR UPDATE" in first_sql
+        assert "workspace_id" in first_sql
+
+    def test_linking_to_an_unknown_organization_is_refused(self):
+        r, cur, mpromote, mresearch = self._post([dict(self.PENDING), None], {"link_to_contact_id": 999})
+        assert r.status_code == 404
+        mpromote.assert_not_called()
+        mresearch.assert_not_called()
+        assert not any("UPDATE card_captures" in c.args[0] for c in cur.execute.call_args_list)
+
+    def test_linking_to_a_known_organization_uses_it(self):
+        r, _, mpromote, mresearch = self._post([dict(self.PENDING), {"id": 9}], {"link_to_contact_id": 9})
+        assert r.status_code == 200
+        assert r.json()["contact_id"] == 9
+        mpromote.assert_not_called()
+        mresearch.assert_called_once_with(9)
+
+
 class TestConfirmTownAndNotes:
     CAP = {"id": 5, "status": "pending_review", "image_path": None,
            "extracted": {"business_name": "Bäckerei Roth"}, "place_json": None}
