@@ -19,8 +19,9 @@ import anyio
 from mcp.server.fastmcp import FastMCP
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
+from starlette.requests import Request
 
-from gcrm.api.rate_limit import FixedWindowRateLimiter
+from gcrm.api.rate_limit import FixedWindowRateLimiter, client_key
 from gcrm.audit_context import audit_scope
 from gcrm.mcp import field
 from gcrm.mcp.field import FieldError, FieldUser
@@ -32,6 +33,9 @@ logger = logging.getLogger(__name__)
 _caller: ContextVar[FieldUser | None] = ContextVar("mcp_caller", default=None)
 # A voice conversation makes a handful of calls a minute; this only stops a runaway.
 _limiter = FixedWindowRateLimiter(max_attempts=120, window_seconds=60.0)
+# Missing or wrong tokens per client. Checked before the token lookup, so a client that is
+# guessing is refused even when a guess would have been right, and stops costing a DB query.
+_auth_failures = FixedWindowRateLimiter(max_attempts=20, window_seconds=60.0)
 
 INSTRUCTIONS = """You are Chris's hands for EngCRM, his CRM, while he is out visiting businesses.
 He talks; you save. Typical turn: where_am_i or businesses_here to see what is around him,
@@ -175,11 +179,17 @@ class BearerAuth:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        client = client_key(Request(scope))
+        if _auth_failures.blocked(client):
+            for message in _refuse(429, "Too many failed sign-ins; wait a minute."):
+                await send(message)
+            return
         headers = dict(scope.get("headers") or [])
         auth = headers.get(b"authorization", b"").decode("latin-1")
         token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
         account = await anyio.to_thread.run_sync(verify_token, token) if token else None
         if account is None:
+            _auth_failures.allow(client)
             for message in _refuse(401, "A valid EngCRM connector token is required."):
                 await send(message)
             return

@@ -36,6 +36,13 @@ class FixedWindowRateLimiter:
             self._hits[key] = (window_start, count)
             return count <= self.max_attempts
 
+    def blocked(self, key: str) -> bool:
+        """True when `key` has used up its window, without recording an attempt."""
+        now = time.monotonic()
+        with self._lock:
+            window_start, count = self._hits.get(key, (now, 0))
+            return now - window_start < self.window_seconds and count >= self.max_attempts
+
     def reset(self) -> None:
         with self._lock:
             self._hits.clear()
