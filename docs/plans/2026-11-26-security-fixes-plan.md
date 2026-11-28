@@ -281,8 +281,14 @@ trailing `# vX` comment.
   `@expo/cli` 56 (56.1.27) still requires `zod ^3.25.76`, and 3.25.76 is the newest Zod 3. The
   bundle-exclusion gate was re-run on a fresh `expo export`: 1,990 source paths, no Zod. Dependency gate
   and the 14 policy tests pass. The Expo 58 upgrade is still the real fix.
+- **Open Brain key rotated.** The leaked key was still live (production and every local client used it;
+  it was also in the public `open-brain` and `general-crm` repos). Chris set a new `MCP_ACCESS_KEY` in
+  Supabase; the old key now gets 401, the new one 200. Production: `OPEN_BRAIN_TOKEN` updated in
+  `/opt/engcrm/.env`, then `initialize` re-run (the app reads the generated `.runtime/app.env`, not `.env`)
+  and the app recreated on the same image; the app reaches Open Brain (200). Philips3 updated; other
+  machines and the Le Chat connector are Chris's to check. Checklist kept outside this public repo.
 
-**Still open** (needs a decision, an operator, or a bigger design): Open Brain key rotation; Maps key
+**Still open** (needs a decision, an operator, or a bigger design): Maps key
 restrictions; `ADMIN_PASSWORD`; Apache body limit and `X-Forwarded-For`; branch protection; host
 fingerprint secret; real people's data in the public repo;
 suppression for people/addresses and the curiosity-email opt-out line; encrypted or link-only backups
