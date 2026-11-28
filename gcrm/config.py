@@ -1,3 +1,4 @@
+import ipaddress
 import logging
 import os
 import secrets
@@ -105,11 +106,31 @@ ACCOUNT_ENCRYPTION_KEY: str = resolve_secret("ACCOUNT_ENCRYPTION_KEY", os.getenv
 APP_PUBLIC_URL: str = os.getenv("APP_PUBLIC_URL", "http://127.0.0.1:8000").rstrip("/")
 validate_deployment_security(APP_ENV, JWT_SECRET, SESSION_SECRET, APP_PUBLIC_URL, SESSION_COOKIE_SECURE)
 
-# Only these direct peers may supply X-Forwarded-For. Apache runs locally in
-# production; requests that reach Uvicorn directly must use their socket IP.
-TRUSTED_PROXY_IPS: frozenset[str] = frozenset(
-    ip.strip() for ip in os.getenv("TRUSTED_PROXY_IPS", "127.0.0.1,::1").split(",") if ip.strip()
-)
+ProxyNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+def parse_trusted_proxies(raw: str) -> tuple[ProxyNetwork, ...]:
+    """Parse a comma-separated list of addresses and ranges (`172.16.0.0/12`).
+
+    A bad entry is logged and skipped rather than stopping the app: losing it only means
+    that proxy's forwarded address is ignored, which is the safe direction."""
+    networks: list[ProxyNetwork] = []
+    for entry in (part.strip() for part in raw.split(",")):
+        if not entry:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            logger.error("TRUSTED_PROXY_IPS: ignoring %r, not an IP address or range", entry)
+    return tuple(networks)
+
+
+# Only these direct peers may supply X-Forwarded-For. In production Apache reaches the app
+# container through the Docker bridge gateway (e.g. 172.23.0.1), not 127.0.0.1; that address
+# changes if the network is recreated, so a range such as 172.16.0.0/12 is the durable setting.
+# Requests from any other peer are keyed by their socket address.
+TRUSTED_PROXY_IPS: tuple[ProxyNetwork, ...] = parse_trusted_proxies(
+    os.getenv("TRUSTED_PROXY_IPS", "127.0.0.1,::1"))
 
 # --- Business-card capture ---
 # Where photographed business-card images are stored (a Docker volume in prod).

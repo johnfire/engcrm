@@ -6,6 +6,7 @@ deployment; if the app is ever scaled to multiple workers, move the counter to
 a shared store (e.g. Redis). The limiter fails OPEN: any internal error logs a
 warning and allows the request, so a limiter bug can never lock users out.
 """
+import ipaddress
 import logging
 import time
 from threading import Lock
@@ -45,16 +46,27 @@ class FixedWindowRateLimiter:
 _auth_limiter = FixedWindowRateLimiter(max_attempts=10, window_seconds=60.0)
 
 
+def _is_trusted_proxy(peer: str) -> bool:
+    """True when the socket peer is inside one of the TRUSTED_PROXY_IPS networks."""
+    from gcrm.config import TRUSTED_PROXY_IPS
+
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return False  # "unknown", "testclient": never a proxy
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return any(address in network for network in TRUSTED_PROXY_IPS)
+
+
 def client_key(request: Request) -> str:
     """Return the forwarded client only when a trusted proxy supplied it.
 
     The last entry is the address the trusted proxy itself observed: Apache appends it to
     whatever X-Forwarded-For the client sent, so the first entry is client-controlled."""
-    from gcrm.config import TRUSTED_PROXY_IPS
-
     peer = request.client.host if request.client else "unknown"
     forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded and peer in TRUSTED_PROXY_IPS:
+    if forwarded and _is_trusted_proxy(peer):
         return forwarded.split(",")[-1].strip()
     return peer
 
