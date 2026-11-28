@@ -53,3 +53,17 @@ def test_every_service_the_deploy_waits_for_can_become_healthy_inside_the_wait()
         seconds = lambda text: int(str(text).rstrip("s"))  # noqa: E731
         first_pass = seconds(check.get("start_period", "0s")) + seconds(check["interval"]) + seconds(check["timeout"])
         assert first_pass * 2 < wait, f"{name} may need {first_pass}s to be healthy; the deploy waits {wait}s"
+
+
+def test_long_running_services_have_bounded_logs():
+    """json-file logs grow without limit by default and can fill the server's disk."""
+    services = yaml.safe_load(Path("docker-compose.yml").read_text())["services"]
+    for name in ("app", "db", "db-backup"):
+        options = services[name]["logging"]["options"]
+        assert options["max-size"] and options["max-file"], name
+
+
+def test_database_containers_cannot_gain_privileges():
+    services = yaml.safe_load(Path("docker-compose.yml").read_text())["services"]
+    for name in ("db", "db-backup"):
+        assert "no-new-privileges:true" in services[name].get("security_opt", []), name

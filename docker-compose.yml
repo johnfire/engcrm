@@ -1,7 +1,15 @@
+# Docker's json-file logs grow without limit by default; this keeps at most 5 x 10 MB per container.
+x-logging: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   app:
     image: ${ENGCRM_IMAGE:?Set ENGCRM_IMAGE to the tested release image digest}
     container_name: engcrm-app
+    logging: *bounded-logs
     user: "10001:10001"
     env_file:
       - path: .runtime/app.env
@@ -78,6 +86,9 @@ services:
   db:
     image: postgres:16-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
     container_name: engcrm-db
+    logging: *bounded-logs
+    # The entrypoint drops from root to postgres itself; nothing in it needs to gain privileges.
+    security_opt: [no-new-privileges:true]
     environment:
       POSTGRES_DB: gcrm
       POSTGRES_USER: ${POSTGRES_USER}
@@ -96,6 +107,8 @@ services:
   db-backup:
     image: prodrigestivill/postgres-backup-local:16-alpine@sha256:08e7b70879af45a89305b91f4600cfbc88da2419a65948df870cddb082b8cf83
     container_name: engcrm-db-backup
+    logging: *bounded-logs
+    security_opt: [no-new-privileges:true]
     environment:
       POSTGRES_HOST: db
       POSTGRES_DB: gcrm
