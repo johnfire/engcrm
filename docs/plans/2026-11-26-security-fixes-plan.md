@@ -297,9 +297,15 @@ trailing `# vX` comment.
   gateway `172.23.0.1` (the 127.0.0.1 requests are the healthcheck), and `TRUSTED_PROXY_IPS` defaults to
   127.0.0.1/::1, so the forwarded address is never used and every client shares one login rate-limit
   bucket — 10 failed logins a minute from anyone lock everyone out for that minute.
+  **Fixed in production the same day:** `TRUSTED_PROXY_IPS=127.0.0.1,::1,172.23.0.1` in `/opt/engcrm/.env`,
+  `initialize` re-run, app recreated. Test: 11 bad `/api/auth/token` logins from one IP gave 10x401 then
+  429, while a request from another IP at the same moment got 401. The public booking pages use the same
+  `client_key`, so they are per visitor now too. Still open: the gateway address belongs to the Docker
+  network and can change if it is recreated (then it quietly falls back to one shared bucket); the lasting
+  fix is to accept a CIDR range in `TRUSTED_PROXY_IPS` or pin the network subnet in compose.
 
 **Still open** (needs a decision, an operator, or a bigger design): Maps key
-restrictions; `TRUSTED_PROXY_IPS` (see below); branch protection; host
+restrictions; `TRUSTED_PROXY_IPS` as a range in code (see below); branch protection; host
 fingerprint secret; real people's data in the public repo;
 suppression for people/addresses and the curiosity-email opt-out line; encrypted or link-only backups
 and off-host dumps; DNS pinning and response-size caps in the fetcher; forgot-password response timing
