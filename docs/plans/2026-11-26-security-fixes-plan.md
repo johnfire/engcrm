@@ -287,9 +287,12 @@ trailing `# vX` comment.
   `/opt/engcrm/.env`, then `initialize` re-run (the app reads the generated `.runtime/app.env`, not `.env`)
   and the app recreated on the same image; the app reaches Open Brain (200). Philips3 updated; other
   machines and the Le Chat connector are Chris's to check. Checklist kept outside this public repo.
+- **`ADMIN_PASSWORD` is already unset** in production: not in `.env`, not in `.runtime/app.env`, not in
+  the running app. The break-glass login is off. All 3 active admin accounts have 2FA turned off; turning
+  it on is a choice for each account holder (it is opt-in by design).
 
 **Still open** (needs a decision, an operator, or a bigger design): Maps key
-restrictions; `ADMIN_PASSWORD`; Apache body limit and `X-Forwarded-For`; branch protection; host
+restrictions; Apache body limit and `X-Forwarded-For`; branch protection; host
 fingerprint secret; real people's data in the public repo;
 suppression for people/addresses and the curiosity-email opt-out line; encrypted or link-only backups
 and off-host dumps; DNS pinning and response-size caps in the fetcher; forgot-password response timing
