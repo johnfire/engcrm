@@ -313,6 +313,13 @@ trailing `# vX` comment.
   deleting `main`, with no bypass (admins included). Pull requests and required checks are deliberately
   *not* required: Chris and the agents commit straight to `main`, and required checks would block those
   pushes. A deploy Environment with a required reviewer was not set up (it would stop every push-to-live).
+- **`/opt/engcrm/.env` permissions (found 2026-11-28): done.** `.env` was 664 and nine old copies
+  (`.env.bak*`, `.env.before-offline-pilot-*`) were 664/644, so every local account could read the
+  production secrets — including `circuit-deploy` (another project's CI user) and `www-data` (Apache).
+  All ten are now 600. Every reader runs as root (compose under sudo, the `initialize` container, `migrate`
+  via compose), so deploys are unaffected: `initialize` and `compose config` were re-run and pass, and both
+  other accounts are refused. The old backups were kept (permission change only); deleting the ones no
+  longer needed is Chris's call.
 
 **Still open** (needs a decision, an operator, or a bigger design): Maps key
 restrictions; real people's data in the public repo;
