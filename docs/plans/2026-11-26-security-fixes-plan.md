@@ -309,9 +309,13 @@ trailing `# vX` comment.
   matched the server's key file and philips3's `known_hosts`. A guard step fails the deploy if the secret
   is missing or malformed. First pinned deploy (cc691d1) succeeded. If the server's host keys are ever
   regenerated, update the secret first or deploys stop.
+- **Step 0.5 — branch protection: done.** Ruleset "Protect main" (id 28301705) blocks force-pushes and
+  deleting `main`, with no bypass (admins included). Pull requests and required checks are deliberately
+  *not* required: Chris and the agents commit straight to `main`, and required checks would block those
+  pushes. A deploy Environment with a required reviewer was not set up (it would stop every push-to-live).
 
 **Still open** (needs a decision, an operator, or a bigger design): Maps key
-restrictions; branch protection; real people's data in the public repo;
+restrictions; real people's data in the public repo;
 suppression for people/addresses and the curiosity-email opt-out line; encrypted or link-only backups
 and off-host dumps; DNS pinning and response-size caps in the fetcher; forgot-password response timing
 (SMTP work only for real accounts); the generated password shown via the session cookie; server-side
