@@ -303,10 +303,15 @@ trailing `# vX` comment.
   `client_key`, so they are per visitor now too. **Made durable:** `TRUSTED_PROXY_IPS` accepts ranges
   (bb703e4, test-first); production now uses `127.0.0.1,::1,172.16.0.0/12`, so a recreated Docker
   network keeps working. Re-tested after the switch: 10x401 then 429 from one IP, 401 from another.
+- **Fix 5, part 2 — host fingerprint: done.** The pinned action's Go client (drone-ssh 1.8.2, x/crypto
+  v0.45.0) negotiates the server's **ECDSA** key, not ed25519 as the action's README example suggests; a
+  probe with that library version showed it. `VPS_HOST_FINGERPRINT` holds the ECDSA fingerprint, which
+  matched the server's key file and philips3's `known_hosts`. A guard step fails the deploy if the secret
+  is missing or malformed. First pinned deploy (cc691d1) succeeded. If the server's host keys are ever
+  regenerated, update the secret first or deploys stop.
 
 **Still open** (needs a decision, an operator, or a bigger design): Maps key
-restrictions; branch protection; host
-fingerprint secret; real people's data in the public repo;
+restrictions; branch protection; real people's data in the public repo;
 suppression for people/addresses and the curiosity-email opt-out line; encrypted or link-only backups
 and off-host dumps; DNS pinning and response-size caps in the fetcher; forgot-password response timing
 (SMTP work only for real accounts); the generated password shown via the session cookie; server-side
