@@ -129,6 +129,18 @@ jobs:
           docker push ghcr.io/johnfire/engcrm:${{ github.sha }}
           image_ref=$(docker inspect --format='{{index .RepoDigests 0}}' ghcr.io/johnfire/engcrm:${{ github.sha }})
           printf 'digest=%s\n' "${image_ref#*@}" >> "$GITHUB_OUTPUT"
+      # Without a fingerprint the SSH action accepts any host key (InsecureIgnoreHostKey).
+      # An empty or missing secret would silently do the same, so refuse to deploy instead.
+      # The action's Go client negotiates the server's ECDSA key, so the secret holds the
+      # ECDSA fingerprint (ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub), not the ed25519 one.
+      - name: Require the pinned VPS host key
+        env:
+          VPS_HOST_FINGERPRINT: ${{ secrets.VPS_HOST_FINGERPRINT }}
+        run: |
+          case "$VPS_HOST_FINGERPRINT" in
+            SHA256:?*) ;;
+            *) echo "::error::VPS_HOST_FINGERPRINT secret is missing or malformed"; exit 1 ;;
+          esac
       - name: Deploy to VPS (pull + migrate + restart)
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
@@ -139,6 +151,7 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
           envs: GHCR_TOKEN,GHCR_USER,APP_IMAGE
           script: |
             set -eu
