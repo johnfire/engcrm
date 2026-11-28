@@ -36,7 +36,8 @@ the inventory or called patched.
 - **Zod 3.25.76**, GHSA-mrhx-c7xc-m3w5, is required by the Expo 56 development CLI.
   It is absent from the Android JavaScript bundle. The release policy permits
   only this advisory, severity, exact version and installed path, until
-  **5 December 2026**. The exception does not cover another copy, advisory,
+  **5 March 2027** (renewed 28 Nov 2026 from 5 December 2026 after re-checking the
+  audit, upstream and the bundle). The exception does not cover another copy, advisory,
   version or increased severity. Do not expose the development/MCP server to
   untrusted clients. A compatible upstream validator update remains outstanding.
 - **deepmerge 4.3.1**, GHSA-gcqx-w48m-w2h4, is a low finding in Expo configuration

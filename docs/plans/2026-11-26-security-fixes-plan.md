@@ -272,9 +272,19 @@ trailing `# vX` comment.
 | Android backup rules (RKStorage, card-queue) and overlay permission | "Mobile: keep plain app storage ..." |
 | Crawl4AI fetcher applies the public-address rule to the URL it is given | "Apply the public-address rule in the Crawl4AI fetcher" (redirects and subresources the browser follows later are still unchecked; the package is not installed) |
 
+## Update — 28 Nov 2026
+
+- Fixes 1–4 are on `origin/main` (the "not pushed" in the table above was true on 26 Nov only).
+- **Zod exception renewed (Chris chose option a).** Expiry moved from 2026-12-05 to 2027-03-05 in
+  `scripts/security/mobile-dependency-policy.json`. Re-checked first: `npm audit --omit=dev` still shows
+  zod 3.25.76 only through `expo` → `@expo/cli`, with Expo 58.1.0 as the only fix; the newest
+  `@expo/cli` 56 (56.1.27) still requires `zod ^3.25.76`, and 3.25.76 is the newest Zod 3. The
+  bundle-exclusion gate was re-run on a fresh `expo export`: 1,990 source paths, no Zod. Dependency gate
+  and the 14 policy tests pass. The Expo 58 upgrade is still the real fix.
+
 **Still open** (needs a decision, an operator, or a bigger design): Open Brain key rotation; Maps key
 restrictions; `ADMIN_PASSWORD`; Apache body limit and `X-Forwarded-For`; branch protection; host
-fingerprint secret; zod exception (expires 2026-12-05); real people's data in the public repo;
+fingerprint secret; real people's data in the public repo;
 suppression for people/addresses and the curiosity-email opt-out line; encrypted or link-only backups
 and off-host dumps; DNS pinning and response-size caps in the fetcher; forgot-password response timing
 (SMTP work only for real accounts); the generated password shown via the session cookie; server-side

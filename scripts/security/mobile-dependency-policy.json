@@ -7,8 +7,8 @@
       "severity": "high",
       "versions": ["3.25.76"],
       "paths": ["node_modules/expo/node_modules/zod"],
-      "expires": "2026-12-05",
-      "reason": "Expo 56 CLI's development-tool schema validator requires Zod 3. This exact copy is excluded from the Android bundle by a separate release gate. Do not expose the development/MCP server to untrusted clients. Remove this exception when Expo supports a fixed compatible validator."
+      "expires": "2027-03-05",
+      "reason": "Expo 56 CLI's development-tool schema validator requires Zod 3. This exact copy is excluded from the Android bundle by a separate release gate. Do not expose the development/MCP server to untrusted clients. Remove this exception when Expo supports a fixed compatible validator. Re-confirmed 2026-11-28: @expo/cli 56.1.27 still requires zod ^3.25.76, no fixed Zod 3 release exists, the only npm fix is Expo 58 (major SDK upgrade), and the Android bundle check found no Zod."
     }
   ],
   "toolingOnlyPackages": ["zod", "node-forge", "deepmerge", "glob", "minimatch"]
