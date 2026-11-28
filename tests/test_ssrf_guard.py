@@ -30,35 +30,40 @@ def test_allows_public_ip_literals():
     assert is_public_http_url("https://93.184.216.34/path") is True
 
 
+def _fake_network(addresses: dict[str, str | None], pages: dict[str, httpx.Response]):
+    """DNS answers per host (None = not public) and responses per host, so the real
+    fetch code runs end to end without the network."""
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return pages[request.headers["host"]]
+
+    def resolve(url):
+        from urllib.parse import urlparse
+        return addresses[urlparse(url).hostname]
+
+    client = lambda: httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=False)  # noqa: E731
+    return sent, patch("gcrm.tools.search._public_address", side_effect=resolve), \
+        patch("gcrm.tools.search._client", client)
+
+
 def test_refuses_redirect_to_private_address():
-    redirect = httpx.Response(
-        302,
-        headers={"location": "http://127.0.0.1/admin"},
-        request=httpx.Request("GET", "https://public.example/"),
+    sent, dns, net = _fake_network(
+        {"public.example": "93.184.216.34", "127.0.0.1": None},
+        {"public.example": httpx.Response(302, headers={"location": "http://127.0.0.1/admin"})},
     )
-    with patch("gcrm.config.BRIGHTDATA_API_TOKEN", ""), patch(
-        "gcrm.tools.search.is_public_http_url", side_effect=[True, False]
-    ), patch(
-        "gcrm.tools.search.httpx.get", return_value=redirect
-    ) as get:
+    with patch("gcrm.config.BRIGHTDATA_API_TOKEN", ""), dns, net:
         assert fetch_page("https://public.example/") == ""
-    assert get.call_count == 1
+    assert len(sent) == 1
 
 
 def test_follows_public_redirect_after_revalidation():
-    redirect = httpx.Response(
-        302,
-        headers={"location": "https://other.example/about"},
-        request=httpx.Request("GET", "https://public.example/"),
+    sent, dns, net = _fake_network(
+        {"public.example": "93.184.216.34", "other.example": "93.184.216.35"},
+        {"public.example": httpx.Response(302, headers={"location": "https://other.example/about"}),
+         "other.example": httpx.Response(200, text="<h1>Public page</h1>")},
     )
-    page = httpx.Response(
-        200,
-        text="<h1>Public page</h1>",
-        request=httpx.Request("GET", "https://other.example/about"),
-    )
-    with patch("gcrm.config.BRIGHTDATA_API_TOKEN", ""), patch(
-        "gcrm.tools.search.is_public_http_url", side_effect=[True, True]
-    ), patch(
-        "gcrm.tools.search.httpx.get", side_effect=[redirect, page]
-    ):
+    with patch("gcrm.config.BRIGHTDATA_API_TOKEN", ""), dns, net:
         assert fetch_page("https://public.example/") == "Public page"
+    assert [r.url.host for r in sent] == ["93.184.216.34", "93.184.216.35"]

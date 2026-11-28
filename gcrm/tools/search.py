@@ -322,48 +322,100 @@ BRIGHTDATA_UNLOCKER_URL = "https://api.brightdata.com/request"
 BRIGHTDATA_UNLOCKER_ZONE = "mcp_unlocker"
 
 
-def is_public_http_url(url: str) -> bool:
-    """True only for http(s) URLs whose host resolves entirely to public IPs.
-    Blocks SSRF to loopback/private/link-local/reserved ranges, including the
-    cloud metadata endpoint at 169.254.169.254."""
+# Cap on bytes read from one fetched page. The body is streamed and reading stops here, so
+# a huge or endless response cannot fill memory; callers slice the text further.
+MAX_FETCH_BYTES = 2_000_000
+_FETCH_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; research-bot/1.0)"}
+
+
+def _is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    # is_global is False for ranges the other flags miss, such as 100.64.0.0/10 (carrier-grade
+    # NAT, used by Tailscale) and 198.18.0.0/15.
+    return not (not ip.is_global or ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_reserved or ip.is_multicast or ip.is_unspecified)
+
+
+def _public_address(url: str) -> str | None:
+    """Resolve an http(s) URL's host once; return one of its addresses when every address is
+    public, else None. Blocks SSRF to loopback/private/link-local/reserved ranges, including
+    the cloud metadata endpoint at 169.254.169.254."""
     try:
         parsed = urlparse(url)
     except Exception:
-        return False
+        return None
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        return False
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        return None
     try:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
         infos = socket.getaddrinfo(parsed.hostname, port, proto=socket.IPPROTO_TCP)
     except Exception:
-        return False
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        # is_global is False for ranges the other flags miss, such as 100.64.0.0/10 (carrier-grade
-        # NAT, used by Tailscale) and 198.18.0.0/15.
-        if (not ip.is_global or ip.is_private or ip.is_loopback or ip.is_link_local
-                or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
-            return False
-    return True
+        return None
+    addresses = [ipaddress.ip_address(info[4][0]) for info in infos]
+    if not addresses or not all(_is_public_ip(ip) for ip in addresses):
+        return None
+    return str(addresses[0])
+
+
+def is_public_http_url(url: str) -> bool:
+    """True only for http(s) URLs whose host resolves entirely to public IPs."""
+    return _public_address(url) is not None
+
+
+def _client() -> httpx.Client:
+    """The HTTP client for page fetches (a seam: tests swap in a mock transport)."""
+    return httpx.Client(timeout=10, follow_redirects=False)
+
+
+def _get_pinned(url: str, headers: dict[str, str] | None = None) -> httpx.Response | None:
+    """GET `url` from the address its host resolved to when checked, never a second lookup.
+
+    Checking a name and then letting the HTTP library resolve it again lets a hostile DNS
+    server answer "public" first and "127.0.0.1" second (DNS rebinding). Here the URL's host
+    is replaced by the checked address; the Host header and the TLS server name keep the real
+    name, so virtual hosting and certificate checks work as before. The body is read up to
+    MAX_FETCH_BYTES. Returns None when the URL is not public or the fetch fails."""
+    address = _public_address(url)
+    if address is None:
+        return None
+    parsed = urlparse(url)
+    hostname = parsed.hostname or ""
+    literal = f"[{address}]" if ":" in address else address
+    port_suffix = f":{parsed.port}" if parsed.port else ""
+    pinned_url = parsed._replace(netloc=literal + port_suffix).geturl()
+    host_header = (f"[{hostname}]" if ":" in hostname else hostname) + port_suffix
+    extensions = {"sni_hostname": hostname} if parsed.scheme == "https" and hostname != address else {}
+    with _client() as client:
+        request = client.build_request("GET", pinned_url, headers={**_FETCH_HEADERS, **(headers or {}),
+                                                                   "Host": host_header}, extensions=extensions)
+        response = client.send(request, stream=True)
+        try:
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                body += chunk
+                if len(body) >= MAX_FETCH_BYTES:
+                    break
+        finally:
+            response.close()
+    # iter_bytes already undid any gzip/br encoding, so drop that header from the copy.
+    kept = [(k, v) for k, v in response.headers.items() if k.lower() != "content-encoding"]
+    return httpx.Response(response.status_code, headers=kept, content=bytes(body[:MAX_FETCH_BYTES]),
+                          request=httpx.Request("GET", url))
 
 
 def fetch_html(url: str, max_bytes: int = 400_000) -> tuple[str, str]:
     """Fetch a page's raw HTML, keeping its links (fetch_page strips them).
     Returns (final_url, html), or ("", "") on any failure — callers treat that as
     "page unavailable", never as an error. Every hop of a redirect chain is
-    checked against the same public-URL rule as fetch_page, so a company site
-    cannot bounce the fetch to an internal address."""
+    checked against the same public-URL rule as fetch_page and fetched from the
+    address that was checked, so a company site cannot bounce the fetch, or
+    rebind its DNS, to an internal address."""
     current = url
     try:
         for _ in range(5):
-            if not is_public_http_url(current):
+            resp = _get_pinned(current, {"Accept": "text/html,application/xhtml+xml", "Accept-Language": "de,en;q=0.8"})
+            if resp is None:
                 logger.warning("fetch_html: refusing non-public or unsafe URL: %s", current)
                 return "", ""
-            resp = httpx.get(current, timeout=10, follow_redirects=False, headers={
-                "User-Agent": "Mozilla/5.0 (compatible; research-bot/1.0)",
-                "Accept": "text/html,application/xhtml+xml",
-                "Accept-Language": "de,en;q=0.8",
-            })
             if resp.is_redirect and resp.headers.get("location"):
                 current = urljoin(current, resp.headers["location"])
                 continue
@@ -414,9 +466,10 @@ def fetch_page(url: str, max_chars: int = 3000) -> str:
     try:
         current_url = url
         for _ in range(5):
-            resp = httpx.get(current_url, timeout=10, follow_redirects=False, headers={
-                "User-Agent": "Mozilla/5.0 (compatible; research-bot/1.0)"
-            })
+            resp = _get_pinned(current_url)
+            if resp is None:
+                logger.warning("fetch_page: refusing unsafe URL or redirect target: %s", current_url)
+                return ""
             if not resp.is_redirect:
                 break
             location = resp.headers.get("location")
@@ -424,9 +477,6 @@ def fetch_page(url: str, max_chars: int = 3000) -> str:
                 logger.warning("fetch_page: redirect without location from %s", current_url)
                 return ""
             current_url = urljoin(current_url, location)
-            if not is_public_http_url(current_url):
-                logger.warning("fetch_page: refusing unsafe redirect target: %s", current_url)
-                return ""
         else:
             logger.warning("fetch_page: too many redirects from %s", url)
             return ""
