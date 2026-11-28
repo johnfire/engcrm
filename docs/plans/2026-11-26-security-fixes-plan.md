@@ -321,10 +321,49 @@ trailing `# vX` comment.
   other accounts are refused. The old backups were kept (permission change only); deleting the ones no
   longer needed is Chris's call.
 
-**Still open** (needs a decision, an operator, or a bigger design): Maps key
-restrictions; real people's data in the public repo;
-suppression for people/addresses and the curiosity-email opt-out line; encrypted or link-only backups
-and off-host dumps; DNS pinning and response-size caps in the fetcher; forgot-password response timing
-(SMTP work only for real accounts); the generated password shown via the session cookie; server-side
-revocation on mobile sign-out; deep-link id validation; unfenced untrusted text in some prompts;
-`db`/`db-backup` container hardening and log limits; `confirm_sign` status/link validation.
+## What is left — 28 Nov 2026 (evening)
+
+Everything in step 0 and fixes 1–5 that code or the server could settle is done (see the updates above).
+What remains, by who has to act:
+
+### Chris — console, phone or browser (no code)
+
+| Item | Notes |
+| --- | --- |
+| Restrict the Google Maps keys (step 0.2) | Steps in `~/ai-workzone/AI/next-AI-todos/2026-11-28-engcrm-maps-key-restrictions.md`; two keys (mobile in `app.json`, server `GOOGLE_MAPS_API_KEY`); do not use the debug SHA-1 |
+| Two-factor on the admin accounts | All 3 active admins have it off; one password guards the CRM |
+| Open Brain rotation leftovers | Le Chat connector, the Vivaldi autofill entry, the scan on the other machines (checklist in `~/ai-workzone/AI/next-AI-todos/open-brain/`) |
+| Fix 4: check mobile sign-out on a phone | Built and deployed 26 Nov, never checked on a device |
+| 9 old `/opt/engcrm/.env.bak*` files | Now 600; delete the ones no longer needed (they hold old copies of the secrets) |
+
+### Chris decides, then build
+
+| Item | Why it waits |
+| --- | --- |
+| Real people's data in the public repo (`scripts/data/bavaria_directory.py`, `art-marketing.xlsx`) | Where the data lives; a history purge is a separate, risky step |
+| Suppression for people and addresses; opt-out line in the curiosity email (M8) | Compliance design; touches the send guard |
+| Encrypted or link-only backups, off-host DB dumps (M9) | Needs a key/passphrase design and a destination |
+| Expo 58 upgrade (the real fix for the zod exception) | Exception now expires **2027-03-05**; renew again or upgrade before then |
+
+### Build — code changes, can run as their own sessions
+
+| Item | Where |
+| --- | --- |
+| Deterministic opt-out keywords; authserv-id check on inbound mail | After fix 1; needs the Postfix header behaviour (not started) |
+| Fetcher: DNS pinning, response-size caps, redirects followed by Crawl4AI | `gcrm/tools/search.py`, Crawl4AI fetcher |
+| Forgot-password response timing (SMTP work only for real accounts) | auth |
+| Generated password shown via the session cookie | users / auth |
+| Server-side token revocation on mobile sign-out | API + mobile |
+| Deep-link id validation | mobile |
+| Unthrottled invalid MCP tokens | MCP auth (check whether 26 Nov's admin-only change covered it) |
+| Unfenced untrusted text in some prompts | agents |
+| `db` / `db-backup` container hardening and log limits | `docker-compose.yml` |
+| `confirm_sign` status/link validation | contracts |
+
+### Noticed on 28 Nov, outside the audit
+
+| Item | Notes |
+| --- | --- |
+| `/reviewer/api/` on the public vhost proxies to the review app (port 18197) | Check it is meant to be public |
+| Orphan container `engcrm-whisper` | Running, no longer in the compose file |
+| Open Brain edge function: `?key=` URL parameter, `===` compare, table RLS | In the `open-brain` repo, not here |
