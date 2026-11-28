@@ -3,6 +3,8 @@ request/complete logic in gcrm.api.auth, and both the web (/forgot-password,
 /reset-password) and mobile (/api/auth/reset-request) surfaces. DB, email
 sending, and token generation are mocked — these run without Postgres or a
 live Proton Bridge."""
+import contextvars
+import threading
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
@@ -64,11 +66,17 @@ class TestTokenLifecycle:
         assert "UPDATE" not in cur.execute.call_args.args[0].upper()
 
 
+def _inline(work, *args):
+    """Run the background step at once, so a test can check what it sent."""
+    work(*args)
+
+
 class TestRequestPasswordReset:
     def test_active_user_gets_emailed(self):
         with patch("gcrm.api.auth.get_user_by_email", return_value=active_user()), \
              patch("gcrm.api.auth.create_password_reset_token") as mcreate, \
              patch("gcrm.api.auth.send_email", return_value=True) as msend, \
+             patch("gcrm.api.auth._in_background", _inline), \
              patch("gcrm.api.auth.APP_PUBLIC_URL", "https://engcrm.example.com"):
             auth.request_password_reset("A@B.com")
         assert mcreate.call_args.args[0] == 7
@@ -89,6 +97,43 @@ class TestRequestPasswordReset:
              patch("gcrm.api.auth.send_email") as msend:
             auth.request_password_reset("a@b.com")
         msend.assert_not_called()
+
+    def test_a_real_account_returns_before_the_email_is_sent(self):
+        """Token write and SMTP happen off the request, so a real account answers as fast as
+        an unknown address and timing cannot reveal which emails have accounts."""
+        release, sent = threading.Event(), threading.Event()
+
+        def slow_send(*_args):
+            release.wait(5)
+            sent.set()
+            return True
+
+        with patch("gcrm.api.auth.get_user_by_email", return_value=active_user()), \
+             patch("gcrm.api.auth.create_password_reset_token"), \
+             patch("gcrm.api.auth.send_email", side_effect=slow_send):
+            auth.request_password_reset("a@b.com")
+            assert not sent.is_set()  # returned while the email was still pending
+            release.set()
+            assert sent.wait(5)
+
+    def test_an_unknown_address_starts_no_background_work(self):
+        with patch("gcrm.api.auth.get_user_by_email", return_value=None), \
+             patch("gcrm.api.auth._in_background") as background:
+            auth.request_password_reset("ghost@nowhere.com")
+        background.assert_not_called()
+
+    def test_the_background_step_sees_the_request_context(self):
+        """Row-level security needs the workspace scope; a bare thread would lose it."""
+        marker = contextvars.ContextVar("marker", default="missing")
+        seen, done = [], threading.Event()
+        marker.set("request")
+        auth._in_background(lambda: (seen.append(marker.get()), done.set()))
+        assert done.wait(5) and seen == ["request"]
+
+    def test_a_failing_send_is_logged_not_raised(self, caplog):
+        with patch("gcrm.api.auth.create_password_reset_token", side_effect=RuntimeError("db down")):
+            auth._send_reset(active_user())
+        assert "password reset" in caplog.text.lower()
 
 
 class TestCompletePasswordReset:

@@ -1,7 +1,9 @@
+import contextvars
 import hmac
 import logging
 import os
 import secrets
+import threading
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -114,17 +116,33 @@ def request_password_reset(email: str) -> None:
     user = _lookup_user((email or "").strip().lower())
     if not user or not user.get("is_active"):
         return
-    token = secrets.token_urlsafe(32)
-    create_password_reset_token(user["id"], token)
-    link = f"{APP_PUBLIC_URL}/reset-password?token={token}"
-    send_email(
-        user["email"],
-        "Reset your EngCRM password",
-        "Someone requested a password reset for this EngCRM account.\n\n"
-        f"Reset it here (valid for 1 hour): {link}\n\n"
-        "If you didn't request this, you can safely ignore this email — "
-        "your password will not change.",
-    )
+    # The token write and the SMTP round trip run off the request: done inline they made a
+    # real account answer seconds slower than an unknown address, which leaks the same fact.
+    _in_background(_send_reset, user)
+
+
+def _in_background(work, *args) -> None:
+    """Run `work` on a daemon thread with the caller's context (workspace and audit scope)."""
+    context = contextvars.copy_context()
+    threading.Thread(target=context.run, args=(work, *args), daemon=True).start()
+
+
+def _send_reset(user: dict) -> None:
+    """Create a reset token and email the link; failures are logged, never raised."""
+    try:
+        token = secrets.token_urlsafe(32)
+        create_password_reset_token(user["id"], token)
+        link = f"{APP_PUBLIC_URL}/reset-password?token={token}"
+        send_email(
+            user["email"],
+            "Reset your EngCRM password",
+            "Someone requested a password reset for this EngCRM account.\n\n"
+            f"Reset it here (valid for 1 hour): {link}\n\n"
+            "If you didn't request this, you can safely ignore this email — "
+            "your password will not change.",
+        )
+    except Exception as error:
+        logger.warning("password reset email for user %s failed: %s", user.get("id"), type(error).__name__)
 
 
 def complete_password_reset(token: str, new_password: str) -> bool:
