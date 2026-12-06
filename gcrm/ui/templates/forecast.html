@@ -21,6 +21,8 @@
 </section>
 {% endmacro %}
 
+{% block extra_head %}<script nonce="{{ csp_nonce }}" src="/static/flow-slider.js?v={{ static_version }}" defer></script>{% endblock %}
+
 {% block content %}
 {% from 'partials/date_field.html' import date_field with context %}
 <div class="page-header">
@@ -31,6 +33,7 @@
 
 <form method="get" action="/forecast" class="stat-periods" aria-label="{{ t('forecast.view') }}">
   <input type="hidden" name="flow" value="{{ flow }}" />
+  {% if flow_back %}<input type="hidden" name="back" value="{{ flow_back }}" />{% endif %}
   {% include 'partials/offer_filter.html' %}
   {% for v in views %}
   <button type="submit" name="view" value="{{ v }}" class="{{ 'btn-primary' if v == view else 'btn-secondary' }}"
@@ -98,6 +101,21 @@
       {% endfor %}
     </form>
   </div>
+  {% if flow_slider %}
+  {# Slides the window back into the past, in weeks or months; right is now. flow-slider.js names the
+     window while it moves and loads it in place when let go; without it the button submits. #}
+  <form method="get" action="/forecast#contract-flow" class="flow-slider" data-flow-slider
+        data-unit="{{ flow_slider.unit }}" data-current="{{ flow_slider.current }}" data-count="{{ flow_slider.count }}">
+    <input type="hidden" name="view" value="{{ view }}" />
+    <input type="hidden" name="flow" value="{{ flow }}" />
+    <label for="flow-back">{{ t('flow.slider.label') }}</label>
+    <input id="flow-back" type="range" name="back" min="0" max="{{ flow_slider.max_back }}" step="1"
+           value="{{ flow_slider.back }}" dir="rtl" aria-valuetext="{{ flow_slider.shown }}" />
+    <output for="flow-back" class="flow-slider__shown">{{ flow_slider.shown }}</output>
+    <button type="submit" class="btn-secondary">{{ t('flow.slider.show') }}</button>
+    <span class="muted small">{{ t('flow.slider.hint') }}</span>
+  </form>
+  {% endif %}
   <p class="muted small">{{ t('flow.hint') }}</p>
   {% if not flow_has_data %}<p class="muted">{{ t('flow.empty') }}</p>{% endif %}
   <div class="stat-charts forecast-flow">

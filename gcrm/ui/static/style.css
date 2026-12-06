@@ -1395,6 +1395,10 @@ main.statistics-page { max-width: none; }
 .stat-trends__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
 .stat-trends__buckets { display: flex; gap: 0.4rem; }
 .stat-trends__buckets a { text-decoration: none; padding: 0.3rem 0.8rem; }
+/* Contract flow: the slider that moves the charts' window back from now (forecast.html, flow-slider.js). */
+.flow-slider { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; margin: 0.6rem 0 0.2rem; }
+.flow-slider input[type="range"] { flex: 1 1 16rem; max-width: 32rem; accent-color: var(--accent, currentColor); }
+.flow-slider__shown { font-variant-numeric: tabular-nums; font-weight: 600; }
 .stat-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 1rem; margin-top: 0.8rem; }
 .stat-chart { margin: 0; }
 .stat-chart figcaption { font-size: 0.9em; margin-bottom: 0.3rem; color: var(--text); }

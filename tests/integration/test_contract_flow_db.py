@@ -69,9 +69,9 @@ def world(clean_database, monkeypatch):
     return {"first": first, "second": second}
 
 
-def _flow(world, range_key="all", workspace="first", offer=None):
+def _flow(world, range_key="all", workspace="first", offer=None, back=0):
     with workspace_scope(world[workspace]):
-        return get_contract_flow(world[workspace], range_key, TODAY, offer)
+        return get_contract_flow(world[workspace], range_key, TODAY, offer, back)
 
 
 def _bucket(flow, start):
@@ -95,7 +95,7 @@ def test_the_running_total_starts_from_everything_entered_before_the_window(worl
 
 
 def test_three_months_is_weekly_and_the_running_total_still_includes_older_sales(world):
-    flow = _flow(world, "3m")
+    flow = _flow(world, "3m", back=12)                                     # slid back so it ends with this week
     assert flow["granularity"] == "week" and len(flow["buckets"]) == 13 and flow["buckets"][0]["start"] == date(2026, 8, 24)
     assert _bucket(flow, date(2026, 10, 5))["entered_total"] == D("600")
     assert (_bucket(flow, date(2026, 11, 2))["entered_total"], _bucket(flow, date(2026, 11, 2))["deals"]) == (D("2400"), 1)
@@ -105,9 +105,9 @@ def test_three_months_is_weekly_and_the_running_total_still_includes_older_sales
 
 
 def test_a_year_is_twelve_months(world):
-    flow = _flow(world, "year")
+    flow = _flow(world, "year", back=11)                                   # held at 3: the month of the first sale, August
     assert flow["granularity"] == "month" and len(flow["buckets"]) == 12
-    assert flow["buckets"][0]["start"] == date(2025, 12, 1) and flow["buckets"][-1]["cumulative"] == D("4400")
+    assert flow["buckets"][0]["start"] == date(2026, 8, 1) and flow["buckets"][-1]["cumulative"] == D("4400")
 
 
 def test_money_in_is_collected_sales_plus_the_other_income_covering_each_period_against_the_target_pace(world):
@@ -123,7 +123,7 @@ def test_money_in_is_collected_sales_plus_the_other_income_covering_each_period_
 
 
 def test_three_months_money_in_adds_up_the_same_way_week_by_week(world):
-    last = _flow(world, "3m")["buckets"][-1]
+    last = _flow(world, "3m", back=12)["buckets"][-1]
     assert last["cum_money_in"].quantize(D("0.01")) == D("3100.00")        # 100 + 600 collected, 1500 + 900 other income
     assert last["cum_target"].quantize(D("0.01")) == D("8000.00")          # nothing before the business started
 
@@ -299,7 +299,7 @@ def test_a_sale_whose_date_won_lies_in_the_future_counts_from_the_day_it_was_ent
     assert november["entered_total"] - november_before["entered_total"] == D("1200") and november["entered"]["expected"] == D("2200")
     assert november["deals"] - november_before["deals"] == 1                              # a contract is one deal
     assert flow["buckets"][-1]["cumulative"] - before["buckets"][-1]["cumulative"] == D("1200")
-    week = _bucket(_flow(world, "3m"), date(2026, 11, 2))                                 # 7 November is a Saturday: the week of the 2nd
+    week = _bucket(_flow(world, "3m", back=12), date(2026, 11, 2))                                 # 7 November is a Saturday: the week of the 2nd
     assert (week["entered_total"], week["deals"]) == (D("3600"), 2)
     assert _flow(world)["buckets"][0]["entered_total"] == D("600")                        # October is untouched
 
@@ -436,3 +436,83 @@ def test_a_campaign_that_stops_flattens_the_blue_lines(world):
     assert extra[-1] - extra[-2] == D("4000.00")
     by_month = {b["start"]: b for b in flow["buckets"]}
     assert [by_month[date(2027, m, 1)]["year_new"] for m in (1, 2, 3, 4, 11)] == [D("12000.00"), D("23000.00"), D("33000.00")] + [D("42000.00")] * 2
+
+
+# 3 months and 1 year start with this week or month and look ahead; `back` slides them into the past.
+WEEK = date(2026, 11, 16)                        # the Monday of TODAY's week
+
+
+def _cents(value):
+    return value.quantize(D("0.01"))
+
+
+def test_three_months_starts_with_this_week_and_the_weeks_ahead_are_future(world):
+    flow = _flow(world, "3m")
+    starts = [b["start"] for b in flow["buckets"]]
+    assert starts[0] == WEEK and starts[-1] == date(2027, 2, 8) and len(starts) == 13
+    assert [b["future"] for b in flow["buckets"]] == [False] + [True] * 12
+    assert (flow["back"], flow["max_back"], flow["current"]) == (0, 16, WEEK)          # back to the week of 1 August, the first sale's month
+    this_week, next_week = flow["buckets"][:2]
+    assert this_week["cumulative"] == D("4400") and next_week["cumulative"] == D("4400")
+    assert _cents(this_week["cum_money_in"]) == D("150.00") and next_week["cum_money_in"] is None   # 3 days of 50 other income
+    assert this_week["cum_target"] == D("500.00")                     # the target to today: 3 days of 5000 / 30
+    assert next_week["cum_target"] == D("2333.33")                    # then whole weeks: through 29 November, 14 days
+
+
+def test_three_months_projects_week_by_week_what_is_scheduled(world):
+    flow = _flow(world, "3m")
+    projection = {b["start"]: b["projection"] for b in flow["buckets"]}
+    assert projection[WEEK] == D("350.00")                            # this week's other income, whole
+    assert projection[date(2026, 11, 23)] == D("1000.00")             # + next week's 350 and the 300 due on 28 November
+    assert _bucket(flow, date(2026, 11, 23))["proj_sales"] == D("300.00")
+    # 16 November to 7 February: other income 750 + 1500 + 1500 + 375; scheduled 300 + the first 600 of the contract
+    assert projection[date(2027, 2, 1)] == D("5025.00")
+
+
+def test_three_months_puts_a_late_payment_in_this_week_and_lists_the_undated(world):
+    _extra_sales(world)
+    flow = _flow(world, "3m")
+    assert flow["buckets"][0]["proj_sales"] == D("400.00")
+    assert (flow["undated"]["count"], flow["undated"]["total"]) == (1, D("500"))
+
+
+def test_a_window_slid_wholly_into_the_past_has_no_projection_and_ignores_money_after_it(world):
+    with workspace_scope(world["first"]):
+        with db() as connection:
+            cursor = connection.cursor()
+            cursor.execute("SELECT d.id FROM deals d JOIN offers o ON o.id = d.offer_id JOIN contacts c ON c.id = d.contact_id "
+                           "WHERE c.name = 'VHS Musterstadt' AND o.slug = 'consulting'")
+            deal = cursor.fetchone()["id"]
+        add_deal_sale(deal, "250", date(2026, 11, 16), "this week", world["first"], status="collected", collected_on=date(2026, 11, 17))
+    past = _flow(world, "3m", back=500)                               # held at 16: 27 July to 25 October
+    assert past["back"] == 16 and past["buckets"][0]["start"] == date(2026, 7, 27) and past["buckets"][-1]["start"] == date(2026, 10, 19)
+    assert all(b["projection"] is None and not b["future"] for b in past["buckets"])
+    assert past["buckets"][-1]["cumulative"] == D("700")               # August's 100 and October's 600; November lies after it
+    assert past["buckets"][-1]["cum_money_in"] is not None             # this week's 250 is not looked for in the window
+    assert _flow(world, "3m")["buckets"][0]["sales_in"] == D("250.00")
+
+
+def test_a_year_starts_with_this_month_and_projects_month_by_month(world):
+    flow = _flow(world, "year")
+    starts = [b["start"] for b in flow["buckets"]]
+    assert starts[0] == date(2026, 11, 1) and starts[-1] == date(2027, 10, 1) and flow["max_back"] == 3     # back to August
+    november, december = flow["buckets"][:2]
+    assert november["cum_target"] == D("3000.00") and december["cum_target"] == D("10000.00")   # to today, then whole months
+    assert november["projection"] == D("1800.00")                    # November's other income and the 300 due on the 28th
+    assert december["projection"] == D("3300.00")
+    assert _bucket(flow, date(2027, 2, 1))["projection"] == D("6900.00")
+
+
+def test_the_possible_new_sales_are_spread_over_the_weeks_and_added_to_both_totals(world):
+    with workspace_scope(world["first"]):
+        save_expected_new_sales(D("3100"), 1, 0)                        # one-off bookings, paid the month they are booked
+    flow = _flow(world, "3m")
+    assert flow["expected_new"] == D("3100.00")
+    booked = {b["start"]: b["new_booked"] for b in flow["buckets"]}
+    assert booked[WEEK] == D("0.00") and booked[date(2026, 11, 30)] == D("600.00")     # December's first 6 days, 100 a day
+    assert booked[date(2026, 12, 7)] == D("700.00")
+    won = {b["start"]: b["won_with_new"] for b in flow["buckets"]}
+    assert won[WEEK] == D("4400.00") and won[date(2026, 11, 30)] == D("5000.00")
+    december_week = _bucket(flow, date(2026, 11, 30))
+    assert december_week["with_new"] - december_week["projection"] == D("600.00")
+    assert _bucket(_flow(world, "year"), date(2026, 12, 1))["new_booked"] == D("3100.00")

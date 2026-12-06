@@ -18,7 +18,7 @@ from gcrm.api.session_workspace import session_workspace_id
 from gcrm.api.templates import eur, hours_text, templates
 from gcrm.dates import parse_day
 from gcrm.flow_charts import build_flow_charts
-from gcrm.flow_math import DEFAULT_FLOW, FLOW_RANGES
+from gcrm.flow_math import AHEAD_RANGES, DEFAULT_FLOW, FLOW_RANGES, bucket_end
 from gcrm.forecast_math import GRANULARITIES
 from gcrm.i18n import DEFAULT_LANGUAGE
 from gcrm.tools.contract_flow import get_contract_flow
@@ -39,6 +39,22 @@ from gcrm.workspace_context import workspace_scope
 router = APIRouter(tags=["forecast"], dependencies=[Depends(require_login)])
 
 
+WINDOW_FORMAT = {"week": "%d.%m.%Y", "month": "%m.%Y"}
+
+
+def flow_slider(contract_flow: dict) -> dict | None:
+    """What the Contract flow slider needs, for a window that starts now and can slide back (None for the
+    other ranges, and when the business is too young to go back): how far back it is and can go, which
+    weeks or months it shows, and for the page script the current bucket, its size and the window length."""
+    if contract_flow["range"] not in AHEAD_RANGES or not contract_flow["max_back"]:
+        return None
+    granularity, buckets = contract_flow["granularity"], contract_flow["buckets"]
+    fmt = WINDOW_FORMAT[granularity]
+    shown = f"{buckets[0]['start']:{fmt}} – {bucket_end(granularity, buckets[-1]['start']):{fmt}}"
+    return {"back": contract_flow["back"], "max_back": contract_flow["max_back"], "shown": shown,
+            "unit": granularity, "current": contract_flow["current"].isoformat(), "count": len(buckets)}
+
+
 def period_label(granularity: str, start: date) -> str:
     """Month 11.2026, quarter Q4 2026, year 2026: the same in every language."""
     if granularity == "month":
@@ -53,15 +69,17 @@ def forecast_page(
     request: Request,
     view: str = Query(default="month"),
     flow: str = Query(default=DEFAULT_FLOW),
+    back: str = Query(default="0"),
     offer: Optional[str] = Query(default=None),
 ):
     view = view if view in GRANULARITIES else "month"
     flow = flow if flow in FLOW_RANGES else DEFAULT_FLOW
+    weeks_or_months_back = int(back) if back.isdigit() and len(back) <= 5 else 0        # nonsense: start now
     active_offer, offers = web_offer_filter(request, offer)
     workspace_id = session_workspace_id(request)
     with workspace_scope(workspace_id):
         forecast = get_forecast(workspace_id, view, date.today(), active_offer)
-        contract_flow = get_contract_flow(workspace_id, flow, date.today(), active_offer)
+        contract_flow = get_contract_flow(workspace_id, flow, date.today(), active_offer, weeks_or_months_back)
         weekly = get_weekly_hours(workspace_id, date.today(), offer=active_offer)
     lang = request.session.get("ui_language", DEFAULT_LANGUAGE)
     flow_charts = build_flow_charts(contract_flow, lang, eur)
@@ -72,6 +90,7 @@ def forecast_page(
     return templates.TemplateResponse("forecast.html", {
         "request": request, "forecast": forecast, "view": view, "views": GRANULARITIES, "labels": labels,
         "flow": flow, "flow_ranges": FLOW_RANGES, "flow_charts": flow_charts, "flow_has_data": flow_has_data,
+        "flow_slider": flow_slider(contract_flow), "flow_back": contract_flow["back"],
         "hours_chart": hours_chart,
         "tile_labels": tile_labels, "offers": offers, "active_offer": active_offer, "today": date.today().isoformat(),
         "is_admin": request.session.get("role") == "admin",

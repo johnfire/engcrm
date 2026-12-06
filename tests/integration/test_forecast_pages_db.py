@@ -195,7 +195,7 @@ def test_the_forecast_page_has_the_contract_flow_section_below_the_table_with_a_
     assert page.index("<tbody>") < page.index('id="contract-flow"') < page.index('id="hours"') < page.index('id="plan"')
     section = page[page.index('id="contract-flow"'):page.index('id="hours"')]
     for text in ("Contract flow", "3 months", "1 year", "Whole business", "New business per week",
-                 "Total won so far (running total)", "Money in (running total)"):
+                 "Total won so far (running total)", "Money in and projection (running total)"):    # 3 months looks ahead
         assert text in section
     assert section.count("<svg") == 3 and section.count("<figure") == 3
     assert 'name="flow" value="3m"' in section and 'name="flow" value="year"' in section and 'name="flow" value="all"' in section
@@ -215,7 +215,8 @@ def test_the_range_is_chosen_with_the_flow_parameter_and_nonsense_falls_back(wor
 
 def test_the_view_buttons_keep_the_chosen_range_and_the_range_buttons_keep_the_view(world):
     page = _browser("owner@first.example").get("/forecast?flow=3m&view=quarter&lang=en").text
-    assert page.count('<input type="hidden" name="flow" value="3m"') == 1             # in the Months/Quarters/Years form
+    views = page[page.index('class="stat-periods"'):]
+    assert '<input type="hidden" name="flow" value="3m"' in views[:views.index("</form>")]    # in the Months/Quarters/Years form
     section = page[page.index('id="contract-flow"'):page.index('id="hours"')]
     assert '<input type="hidden" name="view" value="quarter"' in section
 
@@ -277,7 +278,8 @@ def test_the_outlook_keeps_the_chosen_view_and_the_other_ranges_still_work(world
     browser = _browser("owner@first.example")
     page = browser.get("/forecast?flow=outlook&view=quarter&lang=en").text
     assert '<input type="hidden" name="flow" value="outlook"' in page
-    assert "Money in (running total)" in browser.get("/forecast?flow=3m&lang=en").text       # no plan: just money in
+    assert "Money in (running total)" in browser.get("/forecast?flow=all&lang=en").text      # no plan: just money in
+    assert "Money in and projection (running total)" in browser.get("/forecast?flow=3m&lang=en").text
 
 
 def test_the_outlook_follows_the_language(world):
@@ -318,7 +320,8 @@ def test_an_admin_enters_the_new_sales_he_expects_and_the_outlook_gets_a_blue_li
     page = admin.get(outlook).text.replace("\xa0", " ")
     assert "chart-line--assumed" in section(page) and "with possible new sales" in section(page)
     assert "a month of possible new sales" in section(page)
-    assert "chart-line--assumed" not in section(admin.get("/forecast?flow=3m&lang=en").text)    # only the outlook has the line
+    assert "chart-line--assumed" in section(admin.get("/forecast?flow=3m&lang=en").text)        # the weeks ahead get it too
+    assert "chart-line--assumed" not in section(admin.get("/forecast?flow=all&lang=en").text)   # the whole business looks back
     assert 'name="expected_new_hours"' in page and 'value="100.50"' in page and 'value="3.00"' in page
     assert "1.306,50" in page.replace("\xa0", "")                                        # the monthly value it works out to
     admin.post("/forecast/new-sales", data={"expected_new_hours": "", "expected_new_rate": ""}, follow_redirects=False)  # blank clears it
@@ -409,7 +412,8 @@ def test_the_new_business_chart_runs_six_months_ahead_with_blue_on_top_once_new_
     page = section(admin.get("/forecast?flow=outlook&lang=en").text.replace("\xa0", " "))
     assert page.count("chart-bar--assumed") == 6                                          # the six months from next month on
     assert "Yellow: business you have entered" in page
-    assert "chart-bar--assumed" not in section(admin.get("/forecast?flow=year&lang=en").text)
+    assert "chart-bar--assumed" in section(admin.get("/forecast?flow=year&lang=en").text)      # 1 year looks ahead too
+    assert "chart-bar--assumed" not in section(admin.get("/forecast?flow=all&lang=en").text)
 
 
 def test_the_campaign_length_is_a_whole_number_of_months_and_blank_means_no_end(world):
@@ -470,3 +474,53 @@ def test_the_capacity_form_is_for_admins_and_refuses_nonsense(world):
     assert viewer.post("/forecast/capacity", data={"weekly_capacity": "30"}, follow_redirects=False).status_code == 403
     for bad in ("lots", "-3", "200"):
         assert admin.post("/forecast/capacity", data={"weekly_capacity": bad}, follow_redirects=False).status_code == 400, bad
+
+
+def _flow_section(page):
+    return page[page.index('id="contract-flow"'):page.index('id="hours"')]
+
+
+def test_three_months_starts_this_week_with_a_slider_back_to_the_first_sale(world):
+    from gcrm.flow_math import bucket_start, buckets_back
+    today = date.today()
+    monday = bucket_start("week", today)
+    section = _flow_section(_browser("owner@first.example").get("/forecast?lang=en").text)
+    assert "data-flow-slider" in section and 'type="range"' in section and 'name="back"' in section and 'dir="rtl"' in section
+    assert f'max="{buckets_back("week", today, date(2026, 11, 1))}"' in section and 'value="0" dir="rtl"' in section
+    assert f'{monday:%d.%m.%Y} – {monday + timedelta(weeks=13, days=-1):%d.%m.%Y}' in section       # 13 weeks from this Monday
+    assert f">{monday:%d.%m.}<" in section                                                          # the first label of the charts
+
+
+def test_back_slides_the_window_and_the_view_buttons_keep_it(world):
+    from gcrm.flow_math import bucket_start
+    monday = bucket_start("week", date.today())
+    browser = _browser("owner@first.example")
+    page = browser.get("/forecast?flow=3m&back=2&lang=en").text
+    first = monday - timedelta(weeks=2)
+    assert f'{first:%d.%m.%Y} – {first + timedelta(weeks=13, days=-1):%d.%m.%Y}' in _flow_section(page)
+    assert 'value="2" dir="rtl"' in _flow_section(page)
+    views = page[page.index('class="stat-periods"'):]
+    assert '<input type="hidden" name="back" value="2"' in views[:views.index("</form>")]
+    for nonsense in ("abc", "-3", "99999999"):
+        assert 'value="0" dir="rtl"' in _flow_section(browser.get(f"/forecast?flow=3m&back={nonsense}&lang=en").text)
+    held = _flow_section(browser.get("/forecast?flow=3m&back=99999&lang=en").text)       # no further than the first sale's month
+    assert f'{bucket_start("week", date(2026, 11, 1)):%d.%m.%Y} –' in held
+
+
+def test_one_year_starts_this_month_and_the_other_ranges_have_no_slider(world):
+    this_month = date.today().replace(day=1)
+    browser = _browser("owner@first.example")
+    yearly = _flow_section(browser.get("/forecast?flow=year&lang=en").text)
+    assert "data-flow-slider" in yearly and f"{this_month:%m.%Y} –" in yearly
+    for other in ("all", "outlook"):
+        assert "data-flow-slider" not in _flow_section(browser.get(f"/forecast?flow={other}&lang=en").text)
+    empty = _flow_section(_browser("owner@second.example").get("/forecast?lang=en").text)
+    assert "data-flow-slider" not in empty                                    # nothing to go back to
+
+
+def test_the_slider_script_is_loaded_and_the_slider_speaks_german(world):
+    browser = _browser("owner@first.example")
+    page = browser.get("/forecast?lang=en").text
+    assert "/static/flow-slider.js" in page and "Slide left to look back." in page
+    browser.post("/settings/language", data={"ui_language": "de"})
+    assert "Nach links schieben" in browser.get("/forecast").text

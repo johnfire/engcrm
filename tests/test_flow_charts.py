@@ -338,3 +338,55 @@ def test_the_outlook_chart_is_drawn_1400_wide_with_a_date_label_for_most_months(
     svg = str(build_flow_charts(flow, "en", money)[2]["svg"])
     labels = re.findall(r'text-anchor="middle">\d\d\.\d{4}<', svg)
     assert 10 <= len(labels) <= 14                                            # 14 months: nearly every month is named
+
+
+def _ahead(new=None, granularity="week"):
+    """3 months as it opens: this week (to today) and two weeks ahead, with or without possible new sales."""
+    weeks = [(date(2026, 11, 16), date(2026, 11, 22), False), (date(2026, 11, 23), date(2026, 11, 29), True),
+             (date(2026, 11, 30), date(2026, 12, 6), True)]
+    buckets = []
+    for n, (start, end, future) in enumerate(weeks):
+        bucket = _outlook_bucket(start, end, money_in=D(150), projection=D(350) + 650 * n, target=D(500) + 1833 * n, future=future,
+                                 sales=D(300) if n == 1 else D(0), other=D(350), entered=None if future else {"booked": D(400)})
+        bucket.update(cumulative=D(4400), new_booked=D(600) if n == 2 and new else D(0) if new else None,
+                      won_with_new=(D(4400) + (D(600) if n == 2 else 0)) if new else None,
+                      with_new=(D(350) + 650 * n + (D(600) if n == 2 else 0)) if new else None)
+        buckets.append(bucket)
+    return {"range": "3m", "granularity": granularity, "has_target": True, "today": TODAY, "undated": None,
+            "expected_new": new, "expected_new_months": 1, "expected_new_delay": 0, "expected_new_campaign": None,
+            "buckets": buckets}
+
+
+def test_three_months_draws_every_week_of_the_window_the_future_ones_too():
+    charts = build_flow_charts(_ahead(), "en", money)
+    assert [_marks(chart["svg"]) for chart in charts] == [3, 3, 3]
+    assert [row[0] for row in charts[0]["rows"]] == ["16.11.", "23.11.", "30.11."]
+    assert charts[1]["rows"][1][1] == "—"                                                   # no total yet for a week to come
+    assert not any(chart["wide"] for chart in charts)                                      # three side by side, as before
+
+
+def test_three_months_projects_by_the_week_in_its_words():
+    cash = build_flow_charts(_ahead(), "en", money)[2]
+    svg = str(cash["svg"])
+    assert "chart-line--projection" in svg and "chart-line--ref" in svg
+    assert "by week end" in svg and "this week: scheduled sales €300" in svg and "by month end" not in svg
+    assert "your target over the same time" in cash["note"] and "twelve months ahead" not in cash["note"]
+
+
+def test_the_possible_new_sales_are_blue_bars_and_blue_lines_in_the_weeks_ahead():
+    charts = build_flow_charts(_ahead(new=D(3100)), "en", money)
+    new, running, cash = charts
+    assert str(new["svg"]).count("chart-bar--assumed") == 1 and "possible new sales €600" in str(new["svg"])
+    assert [row[2] for row in new["rows"]] == ["—", "—", "€600"]
+    assert "chart-line--assumed" in str(running["svg"]) and "with possible new sales €5,000" in str(running["svg"])
+    assert [row[-1] for row in running["rows"]] == ["€4,400", "€4,400", "€5,000"]
+    assert "chart-line--assumed" in str(cash["svg"])
+    for chart in (new, cash):
+        assert "spread evenly over its days" in chart["note"]
+    assert "from now on" in running["note"]
+
+
+def test_by_the_month_there_is_no_week_wording():
+    charts = build_flow_charts(_ahead(new=D(3100), granularity="month"), "en", money)
+    assert "spread evenly" not in charts[0]["note"] + charts[2]["note"]
+    assert "by month end" in str(charts[2]["svg"]) and "by week end" not in str(charts[2]["svg"])

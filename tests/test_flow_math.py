@@ -7,10 +7,14 @@ import pytest
 from gcrm.flow_math import (
     DEFAULT_FLOW,
     FLOW_RANGES,
+    assumed_new_sales,
     bucket_end,
     bucket_start,
+    buckets_back,
     daily_pace,
     flow_buckets,
+    shift_bucket,
+    spread_by_bucket,
 )
 
 D = Decimal
@@ -34,17 +38,52 @@ def test_bucket_boundaries():
         bucket_start("day", TODAY)
 
 
-def test_three_months_is_thirteen_weeks_ending_with_this_week():
-    granularity, starts = flow_buckets("3m", TODAY)
+FIRST = date(2025, 6, 1)              # the business's first month, well before the windows
+
+
+def test_three_months_is_thirteen_weeks_starting_with_this_week():
+    granularity, starts = flow_buckets("3m", TODAY, FIRST)
+    assert granularity == "week" and len(starts) == 13
+    assert starts[0] == date(2026, 11, 16) and starts[-1] == date(2027, 2, 8)
+    assert all(s.weekday() == 0 for s in starts) and starts == sorted(starts)
+
+
+def test_three_months_slid_back_twelve_weeks_ends_with_this_week():
+    granularity, starts = flow_buckets("3m", TODAY, FIRST, back=12)
     assert granularity == "week" and len(starts) == 13
     assert starts[0] == date(2026, 8, 24) and starts[-1] == date(2026, 11, 16)
     assert all(s.weekday() == 0 for s in starts) and starts == sorted(starts)
 
 
-def test_a_year_is_twelve_months_ending_with_this_month():
-    granularity, starts = flow_buckets("year", TODAY)
+def test_a_year_is_twelve_months_starting_with_this_month():
+    granularity, starts = flow_buckets("year", TODAY, FIRST)
     assert granularity == "month" and len(starts) == 12
+    assert starts[0] == date(2026, 11, 1) and starts[-1] == date(2027, 10, 1)
+
+
+def test_a_year_slid_back_eleven_months_ends_with_this_month():
+    granularity, starts = flow_buckets("year", TODAY, FIRST, back=11)
     assert starts[0] == date(2025, 12, 1) and starts[-1] == date(2026, 11, 1)
+
+
+def test_a_window_slides_back_no_further_than_the_first_month_and_never_forward():
+    assert flow_buckets("3m", TODAY, date(2026, 10, 1), back=500)[1][0] == date(2026, 9, 28)    # the week of 1 October
+    assert flow_buckets("year", TODAY, FIRST, back=500)[1][0] == FIRST
+    assert flow_buckets("3m", TODAY, FIRST, back=-3)[1][0] == date(2026, 11, 16)
+    assert flow_buckets("3m", TODAY, None, back=5)[1][0] == date(2026, 11, 16)               # nothing to go back to
+
+
+def test_how_far_a_window_can_slide_back():
+    assert buckets_back("week", TODAY, date(2026, 10, 1)) == 7                               # 28 September to 16 November
+    assert buckets_back("month", TODAY, FIRST) == 17
+    assert buckets_back("year", TODAY, FIRST) == 1
+    assert buckets_back("month", TODAY, None) == 0 and buckets_back("month", TODAY, date(2027, 3, 1)) == 0
+
+
+def test_shifting_a_bucket_moves_by_weeks_months_or_years():
+    assert shift_bucket("week", date(2026, 11, 16), -2) == date(2026, 11, 2)
+    assert shift_bucket("month", date(2026, 11, 1), 3) == date(2027, 2, 1)
+    assert shift_bucket("year", date(2026, 1, 1), -1) == date(2025, 1, 1)
 
 
 def test_the_whole_business_runs_from_its_first_month_to_this_month():
@@ -125,3 +164,29 @@ def test_the_outlook_looks_back_at_most_two_years():
     assert starts[0] == date(2024, 12, 1) and len(starts) == 24 + 12
     _, near = flow_buckets("outlook", TODAY, first_month=date(2025, 1, 1))
     assert near[0] == date(2025, 1, 1)
+
+
+def test_a_monthly_amount_is_spread_over_the_days_of_its_month_and_summed_per_week():
+    starts = [date(2026, 11, 23), date(2026, 11, 30), date(2026, 12, 7)]
+    spread = spread_by_bucket({date(2026, 11, 1): D(3000), date(2026, 12, 1): D(3100)}, "week", starts)
+    assert spread[date(2026, 11, 23)] == D(700)                               # 23-29 November: 7 of 30 days
+    assert spread[date(2026, 11, 30)].quantize(D("0.01")) == D("700.00")     # 30 November (100) + 1-6 December (600)
+    assert spread[date(2026, 12, 7)] == D(700)
+    by_month = spread_by_bucket({date(2026, 11, 1): D(1000)}, "month", [date(2026, 11, 1), date(2026, 12, 1)])
+    assert by_month[date(2026, 11, 1)].quantize(D("0.01")) == D("1000.00") and by_month[date(2026, 12, 1)] == 0
+
+
+def test_the_assumed_new_sales_are_booked_from_next_month_and_paid_after_the_delay():
+    months = [date(2026, 11, 1), date(2026, 12, 1), date(2027, 1, 1), date(2027, 2, 1)]
+    booked, paid = assumed_new_sales(D(1000), 3, 1, 2, TODAY, "month", months)       # 3 payments, a month later, a 2-month campaign
+    assert [booked[m].quantize(D(1)) for m in months] == [0, 1000, 1000, 0]
+    assert [paid[m].quantize(D(1)) for m in months] == [0, 0, 1000, 2000]             # January: December's; February: both
+
+
+def test_by_the_week_the_assumed_new_sales_are_a_share_of_each_month():
+    weeks = [date(2026, 11, 30) + (date(2026, 12, 7) - date(2026, 11, 30)) * n for n in range(6)]
+    booked, _paid = assumed_new_sales(D(3100), 1, 1, None, date(2026, 12, 2), "week", weeks)
+    assert booked[weeks[0]] == 0                                              # December is this month: nothing booked yet
+    assert booked[weeks[4]].quantize(D("0.01")) == D("300.00")                # 28 Dec - 3 Jan: 3 January days of 31, at 100 a day
+    assert booked[weeks[5]].quantize(D("0.01")) == D("700.00")                # 4-10 January
+    assert sum(booked.values()).quantize(D("0.01")) == D("1000.00")           # the window ends on 10 January
