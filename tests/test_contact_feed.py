@@ -283,6 +283,44 @@ def test_the_list_scrolls_with_the_page_not_in_a_box_of_its_own():
     assert re.search(r'<div class="table-scroll">\s*<table class="contact-feed-table">', page)
 
 
+MEANS = {"stages": [{"stage": "nibble", "contacts": 3, "counted": 2, "mean": 11},
+                    {"stage": "customer", "contacts": 2, "counted": 2, "mean": 100}],
+         "all": {"contacts": 5, "counted": 4, "mean": 37}}
+
+
+def _feed_page(query=""):
+    app.dependency_overrides[require_login] = lambda: "admin"
+    try:
+        with patch("gcrm.api.routers.contact_feed.get_contact_feed", return_value=[CONTACT]), \
+             patch("gcrm.api.routers.contact_feed.get_contact_counts", return_value=COUNTS), \
+             patch("gcrm.api.routers.contact_feed.get_stage_means", return_value=MEANS):
+            return TestClient(app).get(f"/contact-feed/?lang=en{query}").text
+    finally:
+        app.dependency_overrides.pop(require_login, None)
+
+
+def test_the_header_is_compact_hints_folded_and_filter_and_sort_on_one_line():
+    page = _feed_page()
+    # the two counting hints fold away behind one line; the offline inputs still point at theirs
+    help_box = re.search(r'<details class="contact-counts-help">\s*<summary[^>]*>How these are counted</summary>.*?</details>', page, re.S)
+    assert help_box and "count once per period" in help_box.group(0) and 'id="offline-hint"' in help_box.group(0)
+    # filter and sort: two forms, side by side in one row
+    controls = re.search(r'<div class="list-controls list-controls--inline">.*?id="list-filter-form".*?id="list-sort-form"', page, re.S)
+    assert controls
+
+
+def test_the_stage_means_fold_into_one_line_that_carries_the_all_stages_figure():
+    folded = _feed_page()
+    block = folded[folded.index('class="stage-means'):folded.index("</section>", folded.index('class="stage-means'))]
+    summary = re.search(r"<details>\s*<summary>(.*?)</summary>", block, re.S)
+    assert summary, "the stage table is folded when no stage is chosen"
+    text = re.sub(r"<[^>]+>|\s+", " ", summary.group(1))
+    assert "All four stages" in text and "5" in text and "37" in text
+    opened = _feed_page("&stage=nibble")                                 # chosen from the table: it stays open
+    block = opened[opened.index('class="stage-means'):opened.index("</section>", opened.index('class="stage-means'))]
+    assert "<details open>" in block
+
+
 def test_web_list_shows_my_ratings_instead_of_email_or_phone():
     rated = {**CONTACT, "priority": 2, "long_term_value": 3, "short_term_value": 0}
     app.dependency_overrides[require_login] = lambda: "admin"

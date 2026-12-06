@@ -25,8 +25,12 @@
     <dd>{{ t('contactFeed.countPeople', count=counts.since_start.people) }} · {{ t('contactFeed.countOrganizations', count=counts.since_start.organizations) }}</dd>
     {% if offline_totals is not none %}<dd>{{ t('contactFeed.offline') }}: <span id="offline-all-time">{{ offline_totals.values()|sum }}</span></dd>{% endif %}</div>
 </dl>
-<p class="muted">{{ t('contactFeed.distinctHint') }}</p>
-<p id="offline-hint" class="muted">{{ t('contactFeed.offlineHint') }}</p>
+{# How the counts work, folded to one line: the list below matters more than the rules above it. #}
+<details class="contact-counts-help">
+  <summary class="muted small">{{ t('contactFeed.countsHelp') }}</summary>
+  <p class="muted small">{{ t('contactFeed.distinctHint') }}</p>
+  <p id="offline-hint" class="muted small">{{ t('contactFeed.offlineHint') }}</p>
+</details>
 {% if offline_totals is none %}<p role="alert">{{ t('contactFeed.offlineUnavailable') }}</p>{% endif %}
 {% if request.query_params.get('offline_saved') == '1' %}<p role="status">{{ t('contactFeed.offlineSaved') }}</p>{% endif %}
 {% endif %}
@@ -37,7 +41,8 @@
 {% set sort_options = [('last_contact', 'contactFeed.last_contact'), ('first_contact', 'contactFeed.first_contact'), ('days', 'contactFeed.days'), ('name', 'common.name'), ('city', 'common.city'), ('kind', 'contactFeed.kind'), ('pipeline_stage', 'common.pipelineStage'), ('next_contact', 'contactFeed.next_contact'), ('priority', 'contactFeed.priority'), ('long_term_value', 'valueRating.longTerm'), ('short_term_value', 'valueRating.shortTerm')] %}
 {% set sort_values = dict(sort=active_sort, dir=active_dir, then=filters.then, then_dir=filters.then_dir) %}
 {% set reset_filter_values = dict(q='', kind='', stage='', offer='all', sort=active_sort, dir=active_dir, then=filters.then, then_dir=filters.then_dir) %}
-<div class="list-controls">
+{# Filter and sort side by side on one line; they wrap apart only on a narrow screen. #}
+<div class="list-controls list-controls--inline">
 <form id="list-filter-form" class="filter-bar list-control-group" method="get" action="/contact-feed/" aria-label="{{ t('common.filter') }}">
   <h2 class="list-control-title">{{ t('common.filter') }}</h2>
   {{ preserve_fields(sort_values) }}
@@ -91,8 +96,11 @@
 </form>
 </div>
 {% if stage_means %}
+{# Folded to one line with the all-stages figure; open when a stage is chosen (it was clicked in here). #}
 <section class="stage-means list-control-group" aria-label="{{ t('contactFeed.meansTitle') }}">
-  <h2 class="list-control-title">{{ t('contactFeed.meansTitle') }}</h2>
+  <details{% if filters.stage %} open{% endif %}>
+  <summary><h2 class="list-control-title">{{ t('contactFeed.meansTitle') }}</h2>
+    <span class="stage-means__summary">· {{ t('contactFeed.meansAll') }}: {{ t('contactFeed.meansContacts') }} {{ stage_means.all.contacts }}{% if stage_means.all.mean is not none %} · {{ t('contactFeed.meansMean') }} {{ stage_means.all.mean }}{% endif %}</span></summary>
   <div class="table-scroll">
   <table>
     <thead><tr>
@@ -120,6 +128,7 @@
   </table>
   </div>
   <p class="muted small">{{ t('contactFeed.meansHint') }}</p>
+  </details>
 </section>
 {% endif %}
 </div>
