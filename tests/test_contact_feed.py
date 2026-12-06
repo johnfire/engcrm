@@ -247,7 +247,7 @@ def test_web_list_shows_the_stage_means_with_links_a_days_sort_and_the_second_so
         assert ">11<" in block and ">40<" in block and ">100<" in block and ">62<" in block
         assert 'class="is-active"' in block                        # the chosen stage is marked
         assert "Mean days" in block and "With a day figure" in block
-        table = english.index('<table class="fit-window"')
+        table = english.index('<table class="contact-feed-table"')
         header = english[table:english.index("</thead>", table)]
         assert "sort=days" in header and "sort=first_contact" in header
         assert 'name="then"' in english and 'name="then_dir"' in english and "Then by" in english
@@ -267,6 +267,20 @@ def test_the_list_still_loads_without_the_stage_means():
         app.dependency_overrides.pop(require_login, None)
     assert response.status_code == 200 and 'href="/people/7"' in response.text
     assert 'class="stage-means' not in response.text
+
+
+def test_the_list_scrolls_with_the_page_not_in_a_box_of_its_own():
+    """No window-high scroll box around the list: a second scrollbar inside the page's was one too many.
+    The table may still scroll sideways (plain .table-scroll) on a narrow screen."""
+    app.dependency_overrides[require_login] = lambda: "admin"
+    try:
+        with patch("gcrm.api.routers.contact_feed.get_contact_feed", return_value=[CONTACT]), \
+             patch("gcrm.api.routers.contact_feed.get_contact_counts", return_value=COUNTS):
+            page = TestClient(app).get("/contact-feed/?lang=en").text
+    finally:
+        app.dependency_overrides.pop(require_login, None)
+    assert "fit-table-height.js" not in page and "fit-window" not in page
+    assert re.search(r'<div class="table-scroll">\s*<table class="contact-feed-table">', page)
 
 
 def test_web_list_shows_my_ratings_instead_of_email_or_phone():

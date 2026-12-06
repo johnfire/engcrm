@@ -276,7 +276,7 @@ def test_list_badges_carry_their_level_colour():
         with patch("gcrm.api.routers.contact_feed.get_contact_feed", return_value=[contact]), \
              patch("gcrm.api.routers.contact_feed.get_stage_means", return_value=None):   # no database in this test
             page = TestClient(app).get("/contact-feed/?lang=en").text
-        body = page[page.index('<table class="fit-window"'):].split("<tbody>")[1]       # the list, not the stage means
+        body = page[page.index('<table class="contact-feed-table"'):].split("<tbody>")[1]       # the list, not the stage means
     finally:
         app.dependency_overrides.pop(require_login, None)
     assert 'personal-priority-badge tone-dark">P6<' in body
