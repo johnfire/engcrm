@@ -23,7 +23,11 @@ WORKDIR /app
 
 # Build tools, resolver caches and vendored package-manager libraries stay out
 # of the running service. Python's pip bootstrap archive is not needed either.
-RUN /usr/local/bin/python -m pip uninstall --yes pip setuptools wheel \
+# The Alpine packages are upgraded first, while apk is still there: a security
+# fix (busybox, OpenSSL) reaches Alpine days before the pinned Python image is
+# rebuilt, and the release scan blocks the deploy until it is in.
+RUN apk upgrade --no-cache \
+    && /usr/local/bin/python -m pip uninstall --yes pip setuptools wheel \
     && rm -rf /usr/local/lib/python3.13/ensurepip \
     && rm -f /sbin/apk \
     && addgroup -g 10001 engcrm \
