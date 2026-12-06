@@ -37,8 +37,6 @@
   "followUp.allOffers": "Alle Angebote",
   "followUp.from": "Ab Datum",
   "followUp.to": "Bis Datum",
-  "followUp.oldest": "Älteste zuerst",
-  "followUp.newest": "Neueste zuerst",
   "followUp.undatedFilter": "Wiedervorlagen ohne Datum bleiben beim Datumsfilter sichtbar.",
   "followUp.undated": "Ohne Datum",
   "followUp.add": "Wiedervorlage hinzufügen",

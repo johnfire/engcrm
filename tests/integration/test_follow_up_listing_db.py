@@ -4,6 +4,7 @@ from datetime import date
 import pytest
 
 from gcrm.db.connection import db
+from gcrm.tools.db_deals import set_organization_deal
 from gcrm.tools.db_interactions import log_meeting_note
 from gcrm.tools.db_organizations import save_organization
 from gcrm.tools.deal_records import get_deals
@@ -65,3 +66,46 @@ def test_search_company_finds_a_linked_persons_follow_up(clean_database, monkeyp
     person = save_person("Anna Contact", contact_id=organization, source="test_fixture", geocode_city=False)
     create_follow_up(person_id=person, task_type="check_in", task_text="Call Anna")
     assert [task["task_text"] for task in find_follow_ups(search="Engineering")] == ["Call Anna"]
+
+
+# --- sorting the list --------------------------------------------------------
+
+@pytest.fixture
+def three_follow_ups(clean_database, monkeypatch):
+    """Three follow-ups that differ on every column. B has no date, offer, stage or status: it is last in every
+    sort, both ways. Stage and status sort best first (PIPELINE_SORT_ORDER, STATUS_SORT_ORDER)."""
+    monkeypatch.setattr("gcrm.tools.db_organizations.geocode", lambda city, country: None)
+    zeta = save_organization("Zeta AG", "Ulm", source="test_fixture")
+    alpha = save_organization("alpha werk", "Augsburg", source="test_fixture")     # lower case: the name sort ignores case
+    beta = save_organization("Beta GmbH", "Ulm", source="test_fixture")
+    consulting = next(d["id"] for d in get_deals("organization", zeta) if d["offer_slug"] == "consulting")
+    with db() as connection:
+        set_organization_deal(connection.cursor(), alpha, stage="prospect", offer="training")
+    training = next(d["id"] for d in get_deals("organization", alpha) if d["offer_slug"] == "training")
+    with db() as connection:
+        cursor = connection.cursor()
+        cursor.execute("UPDATE deals SET pipeline_stage='customer', status='proposal' WHERE id=%s", (consulting,))
+        cursor.execute("UPDATE deals SET pipeline_stage='prospect', status='contacted' WHERE id=%s", (training,))
+    create_follow_up(deal_id=consulting, task_type="check_in", task_text="Z", due_date=date(2027, 1, 10))
+    create_follow_up(deal_id=training, task_type="commitment", task_text="A", due_date=date(2026, 12, 20))
+    create_follow_up(contact_id=beta, task_type="commitment", task_text="B")
+
+
+@pytest.mark.parametrize("sort,ascending,descending", [
+    ("date", ["A", "Z", "B"], ["Z", "A", "B"]),
+    ("name", ["A", "B", "Z"], ["Z", "B", "A"]),          # alpha werk, Beta GmbH, Zeta AG
+    ("type", ["A", "B", "Z"], ["Z", "A", "B"]),          # commitments first; equal ones by date, undated last
+    ("offer", ["Z", "A", "B"], ["A", "Z", "B"]),         # Consulting, Training, no offer last
+    ("stage", ["Z", "A", "B"], ["A", "Z", "B"]),         # customer before prospect, no stage last
+    ("status", ["Z", "A", "B"], ["A", "Z", "B"]),        # proposal before contacted, no status last
+])
+def test_each_sort_orders_the_whole_list_before_it_is_cut_into_pages(three_follow_ups, sort, ascending, descending):
+    for direction, expected in (("asc", ascending), ("desc", descending)):
+        pages = find_follow_ups(sort=sort, direction=direction, limit=2) + \
+            find_follow_ups(sort=sort, direction=direction, limit=2, offset=2)
+        assert [task["task_text"] for task in pages] == expected, (sort, direction)
+
+
+def test_an_unknown_sort_is_refused():
+    with pytest.raises(ValueError):
+        find_follow_ups(sort="task_text; DROP TABLE follow_ups")

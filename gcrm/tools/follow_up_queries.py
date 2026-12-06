@@ -2,6 +2,19 @@
 from datetime import date
 
 from gcrm.db.connection import db
+from gcrm.organization_state import PIPELINE_SORT_ORDER, STATUS_SORT_ORDER
+
+# What the follow-up list can be sorted on, each with its fixed ORDER BY expression (never built from input).
+# Stage and status sort best first, as every other list does; a commitment (we owe something) before a
+# check-in. A value the expression cannot place (no date, no offer, no deal) is NULL and goes last either way.
+FOLLOW_UP_SORTS = {
+    "date": "f.due_date",
+    "name": "lower(COALESCE(c.name, pc.name, p.name))",
+    "type": "array_position(ARRAY['commitment', 'check_in'], f.task_type)",
+    "offer": "lower(o.name)",
+    "stage": "array_position(%(stage_order)s::text[], d.pipeline_stage)",
+    "status": "array_position(%(status_order)s::text[], d.status)",
+}
 
 
 def list_follow_up_targets(workspace_id: int | None = None) -> list[dict]:
@@ -63,10 +76,15 @@ def list_follow_up_people(workspace_id: int | None = None) -> list[dict]:
 
 def find_follow_ups(*, workspace_id: int | None = None, search: str = "", task_type: str = "",
                     stage: str = "", offer_id: int | None = None, date_from: date | None = None,
-                    date_to: date | None = None, direction: str = "asc", status: str = "active",
+                    date_to: date | None = None, sort: str = "date", direction: str = "asc", status: str = "active",
                     limit: int = 25, offset: int = 0, task_id: int | None = None) -> list[dict]:
+    """One page of follow-ups, sorted by `sort` (a FOLLOW_UP_SORTS key) in `direction` before the page is cut.
+    Equal ones follow by date (undated last), then by id, so a page break never splits the order."""
     if direction not in ("asc", "desc") or status not in ("active", "review"):
         raise ValueError("Invalid follow-up view")
+    sort_by = FOLLOW_UP_SORTS.get(sort)
+    if sort_by is None:
+        raise ValueError("Invalid follow-up sort")
     if task_type not in ("", "commitment", "check_in"):
         raise ValueError("Invalid follow-up type")
     order = "ASC" if direction == "asc" else "DESC"
@@ -97,11 +115,12 @@ def find_follow_ups(*, workspace_id: int | None = None, search: str = "", task_t
                                          AND (%(date_to)s IS NULL OR f.due_date <= %(date_to)s))
                AND (f.task_text ILIKE %(search)s OR c.name ILIKE %(search)s OR p.name ILIKE %(search)s
                     OR cp.name ILIKE %(search)s OR pc.name ILIKE %(search)s)
-             ORDER BY f.due_date {order} NULLS LAST, f.id ASC
+             ORDER BY {sort_by} {order} NULLS LAST, f.due_date ASC NULLS LAST, f.id ASC
              LIMIT %(limit)s OFFSET %(offset)s
             """,
             {"status": status, "workspace": workspace_id, "task_type": task_type, "stage": stage,
              "offer": offer_id, "date_from": date_from, "date_to": date_to, "search": f"%{search}%",
-             "limit": limit, "offset": offset, "task_id": task_id},
+             "limit": limit, "offset": offset, "task_id": task_id,
+             "stage_order": list(PIPELINE_SORT_ORDER), "status_order": list(STATUS_SORT_ORDER)},
         )
         return [dict(row) for row in cursor.fetchall()]

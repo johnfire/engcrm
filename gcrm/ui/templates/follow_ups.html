@@ -4,6 +4,17 @@
 {% block main_class %}main-wide{% endblock %}
 {% block content %}
 {% from 'partials/date_field.html' import date_field with context %}
+{# The column each sort goes by; the same words name it in the sort choice and in the header. #}
+{% set sort_labels = {'date': t('followUp.date'), 'name': t('followUp.owner'), 'type': t('followUp.type'),
+                      'offer': t('deals.offer'), 'stage': t('common.pipelineStage'), 'status': t('common.status')} %}
+{# A header that sorts the list: the first click sorts by it (the date, already the default, turns round), the
+   next turns the order round. Back to page 1; the filters stay. #}
+{% macro sort_th(key) %}
+{%- set active = filters.sort == key -%}
+{%- set next_dir = ('asc' if filters.direction == 'desc' else 'desc') if active else 'asc' -%}
+{%- set link = request.url.include_query_params(sort=key, direction=next_dir, page=1) -%}
+<th class="sortable"{% if active %} aria-sort="{{ 'ascending' if filters.direction == 'asc' else 'descending' }}"{% endif %}><a href="{{ link.path }}?{{ link.query }}">{{ sort_labels[key] }}{% if active %}<span class="sort-arrow" aria-hidden="true">{{ '▲' if filters.direction == 'asc' else '▼' }}</span>{% endif %}</a></th>
+{%- endmacro %}
 <div class="page-header follow-up-heading"><h1>{{ t('followUp.title') }}</h1>
   {% if filters.view == 'review' %}<a href="/follow-ups/">{{ t('followUp.active') }}</a>
   {% else %}<a href="/follow-ups/?view=review">{{ t('followUp.review') }}</a>{% endif %}
@@ -23,7 +34,10 @@
   </select></label>
   <label>{{ t('followUp.from') }}{{ date_field('date_from', filters.date_from) }}</label>
   <label>{{ t('followUp.to') }}{{ date_field('date_to', filters.date_to) }}</label>
-  <label>{{ t('common.sortBy') }}<select name="direction"><option value="asc" {% if filters.direction == 'asc' %}selected{% endif %}>{{ t('followUp.oldest') }}</option><option value="desc" {% if filters.direction == 'desc' %}selected{% endif %}>{{ t('followUp.newest') }}</option></select></label>
+  <label>{{ t('common.sortBy') }}<select name="sort">
+    {% for key in sorts %}<option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ sort_labels[key] }}</option>{% endfor %}
+  </select></label>
+  <label>{{ t('listControls.direction') }}<select name="direction"><option value="asc" {% if filters.direction == 'asc' %}selected{% endif %}>{{ t('common.sortAsc') }}</option><option value="desc" {% if filters.direction == 'desc' %}selected{% endif %}>{{ t('common.sortDesc') }}</option></select></label>
   <button class="btn-primary">{{ t('listControls.applyFilters') }}</button>
 </form><p class="muted">{{ t('followUp.undatedFilter') }}</p>
 {% if request.session.get('role') == 'admin' %}
@@ -39,12 +53,13 @@
 </details>{% endif %}
 {% else %}<p>{{ t('followUp.reviewHelp') }}</p>{% endif %}
 <div class="table-scroll"><table class="follow-up-table"><thead><tr>
-  <th>{{ t('followUp.date') }}</th><th>{{ t('followUp.owner') }}</th><th>{{ t('followUp.type') }}</th>
-  <th>{{ t('deals.offer') }}</th><th>{{ t('common.pipelineStage') }}</th><th>{{ t('common.status') }}</th>
+  {{ sort_th('date') }}{{ sort_th('name') }}{{ sort_th('type') }}
+  {{ sort_th('offer') }}{{ sort_th('stage') }}{{ sort_th('status') }}
   <th>{{ t('followUp.text') }}</th><th>{{ t('followUp.actions') }}</th>
 </tr></thead><tbody>
 {% for task in tasks %}
-  {% if task.due_date is none and (loop.first or loop.previtem.due_date is not none) %}<tr class="follow-up-group"><th colspan="8">{{ t('followUp.undated') }}</th></tr>{% endif %}
+  {#- the "Undated" heading only means something when the list is in date order #}
+  {% if filters.sort == 'date' and task.due_date is none and (loop.first or loop.previtem.due_date is not none) %}<tr class="follow-up-group"><th colspan="8">{{ t('followUp.undated') }}</th></tr>{% endif %}
   <tr><td data-label="{{ t('followUp.date') }}">{% if task.due_date %}{{ task.due_date|dmy }}{% if task.due_date < today %}<strong class="follow-up-overdue"> · {{ t('followUp.overdue') }}</strong>{% elif task.due_date == today %}<strong> · {{ t('followUp.today') }}</strong>{% endif %}{% else %}—{% endif %}</td>
   <td data-label="{{ t('followUp.owner') }}">{% if task.contact_id %}<a href="/organizations/{{ task.contact_id }}">{{ task.organization_name }}</a>{% else %}{% if task.person_organization_id %}<a href="/organizations/{{ task.person_organization_id }}">{{ task.person_organization_name }}</a><br>{% endif %}<a href="/people/{{ task.person_id }}">{{ task.person_name }}</a>{% endif %}
       {% if task.contact_person_id %}<br><a href="/people/{{ task.contact_person_id }}">{{ task.contact_person_name }}</a>{% endif %}</td>

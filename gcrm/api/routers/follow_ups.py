@@ -12,6 +12,7 @@ from gcrm.dates import parse_day
 from gcrm.organization_state import PIPELINE_STAGES
 from gcrm.tools.db_offers import list_offers
 from gcrm.tools.follow_up_queries import (
+    FOLLOW_UP_SORTS,
     find_follow_ups,
     list_follow_up_people,
     list_follow_up_targets,
@@ -49,22 +50,22 @@ def page_link(page: int, filters: dict) -> str:
 @router.get("/", response_class=HTMLResponse)
 def follow_ups_page(request: Request, q: str = Query("", max_length=100), task_type: str = "",
                     stage: str = "", offer: str = "", date_from: str = "", date_to: str = "",
-                    direction: str = "asc", view: str = "active", page: int = Query(1, ge=1), target: str = "",
+                    sort: str = "date", direction: str = "asc", view: str = "active", page: int = Query(1, ge=1), target: str = "",
                     task: int | None = None):
     workspace = request.session.get("workspace_id")
     filters = dict(q=q, task_type=task_type, stage=stage, offer=offer or "", date_from=date_from,
-                   date_to=date_to, direction=direction, view=view)
+                   date_to=date_to, sort=sort, direction=direction, view=view)
     try:
         offer_id = int(offer) if offer else None
         tasks = find_follow_ups(workspace_id=workspace, search=q, task_type=task_type, stage=stage,
                                 offer_id=offer_id, date_from=parse_date(date_from), date_to=parse_date(date_to),
-                                direction=direction, status=view, limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE,
+                                sort=sort, direction=direction, status=view, limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE,
                                 task_id=task)
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
     return templates.TemplateResponse("follow_ups.html", {
         "request": request, "tasks": tasks[:PAGE_SIZE], "filters": filters, "stages": PIPELINE_STAGES,
-        "opened_task": task,
+        "opened_task": task, "sorts": list(FOLLOW_UP_SORTS),
         "offers": list_offers(workspace, include_archived=True), "targets": list_follow_up_targets(workspace),
         "people": list_follow_up_people(workspace), "selected_target": target,
         "review_candidates": list_follow_ups(workspace) if view == "review" else [],

@@ -37,8 +37,6 @@
   "followUp.allOffers": "All offers",
   "followUp.from": "From date",
   "followUp.to": "To date",
-  "followUp.oldest": "Oldest first",
-  "followUp.newest": "Newest first",
   "followUp.undatedFilter": "Undated follow-ups remain visible when filtering by date.",
   "followUp.undated": "No date",
   "followUp.add": "Add follow-up",
