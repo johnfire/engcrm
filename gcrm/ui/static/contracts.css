@@ -1,6 +1,13 @@
 .contracts-filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin: 1rem 0; }
 .contracts-filters select { background: var(--bg-inset); border: 1px solid var(--hairline-strong); color: var(--text); padding: .5rem; max-width: 100%; }
-.contracts-figures { white-space: normal; }
+/* Filters and sort on one line; the two forms wrap apart only when the screen is too narrow for both. */
+.contracts-controls { display: flex; flex-wrap: wrap; column-gap: 2.5rem; align-items: center; margin: 1rem 0; }
+.contracts-controls .contracts-filters { margin: 0; }
+/* The row of four tiles at the top: all contracts, then one per section, each linking to its section. */
+.contracts-tiles { margin: 0 0 1.5rem; }
+.contracts-tile { display: flex; flex-direction: column; gap: .2rem; color: inherit; text-decoration: none; }
+a.contracts-tile:hover { border-color: var(--accent-bright); }
+.contracts-tile__figures { font-size: .9em; }
 .contracts-table { min-width: 860px; }
 .contracts-table td { vertical-align: top; }
 .contracts-table .contract-title { font-weight: 600; }
@@ -9,17 +16,20 @@
 .contracts-open { display: block; color: var(--warn); font-size: .85em; }
 .contracts-cancelled { opacity: .65; }
 .contracts-section > summary { cursor: pointer; }
-.contracts-section-figures { display: block; margin: .25rem 0 .75rem; }
 .contracts-section > summary h2 { display: inline; }
-/* Sections and the totals line breathe like the blocks on the other pages. */
-.contracts-totals, .contracts-section { margin: 0 0 1.5rem; }
-.contracts-totals h2, .contracts-section h2 { margin-bottom: .4rem; }
+/* Sections breathe like the blocks on the other pages; an empty one is a single line. */
+.contracts-section { margin: 0 0 1.5rem; }
+.contracts-section h2 { margin-bottom: .4rem; }
 
 /* A phone shows each contract as a five-line card, not eight label/value pairs:
    title, customer · offer, dates and kind, value · hours · €/h, collected. */
 @media (max-width: 700px) {
   .contracts-page .page-header { display: block; }
   .contracts-page .page-header h1 { margin-bottom: .5rem; }
+  /* two tiles a row, so the four figures take two rows instead of a screen and a half */
+  .contracts-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .contracts-tile { padding: .5rem .6rem; }
+  .contracts-tile .stat-tile__value { font-size: 1.2rem; }
   .contracts-table { min-width: 0; }
   .contracts-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .contracts-table, .contracts-table tbody { display: block; width: 100%; }

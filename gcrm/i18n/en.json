@@ -1440,7 +1440,6 @@
   "contracts.cancelled": "cancelled",
   "contracts.noDates": "no dates",
   "contracts.total": "All contracts",
-  "contracts.count": "Contracts: {{count}}",
   "contracts.cancelledCount": "{{count}} cancelled, not counted",
   "contracts.avgRate": "Average €/h",
   "contracts.open": "Open",

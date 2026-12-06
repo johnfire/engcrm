@@ -4,14 +4,19 @@
 {% block main_class %}main-wide contracts-page{% endblock %}
 {% from 'partials/list_control_macros.html' import preserve_fields, reset_link %}
 
-{# The figures of a set of contracts: value, hours, average €/h, collected. Cancelled ones are already left out. #}
-{% macro figures(tot) %}
-<span class="contracts-figures">
-  <strong>{{ tot.value | eur }}</strong>
-  {% if tot.hours %} · {{ tot.hours | hrs }} h{% endif %}
-  {% if tot.rate %} · {{ tot.rate | eur }}/h{% endif %}
-  · {{ t('contracts.col.collected') }} {{ tot.collected | eur }}
-</span>
+{# One tile of the row at the top: a set of contracts' count, value, hours, average €/h and collected (cancelled
+   ones are already left out). A section's tile links to its section. #}
+{% macro tile(key, label, tot) %}
+<{{ 'div' if key == 'all' else 'a' }} class="stat-tile contracts-tile" id="contracts-tile-{{ key }}"{% if key != 'all' %} href="#contracts-{{ key }}"{% endif %}>
+  {#- the count includes cancelled contracts, like the section heading; their money is left out (see the note) #}
+  <span class="stat-tile__label">{{ label }} ({{ tot.count + tot.cancelled }})</span>
+  <span class="stat-tile__value">{{ tot.value | eur }}</span>
+  <span class="contracts-tile__figures">
+    {%- if tot.hours %}{{ tot.hours | hrs }} h{% if tot.rate %} · {{ tot.rate | eur }}/h{% endif %} · {% endif -%}
+    {{ t('contracts.col.collected') }} {{ tot.collected | eur }}
+    {%- if key == 'all' %} · {{ t('contracts.open') }} {{ tot.open | eur }}{% endif %}</span>
+  {% if tot.cancelled %}<span class="muted small">{{ t('contracts.cancelledCount', count=tot.cancelled) }}</span>{% endif %}
+</{{ 'div' if key == 'all' else 'a' }}>
 {% endmacro %}
 
 {# A column header that sorts the list. The first click starts with `first_dir` (money: the most first), the
@@ -79,6 +84,8 @@
 
 {% set filter_values = dict(offer=active_offer or 'all', kind=active_kind or '') %}
 {% set sort_values = dict(sort=active_sort or '', dir=active_dir) %}
+{# Filters and sort share one line; they wrap onto two only on a narrow screen. #}
+<div class="contracts-controls">
 <form method="get" action="/contracts/" class="contracts-filters">
   {{ preserve_fields(sort_values) }}
   {% include 'partials/offer_filter.html' %}
@@ -103,27 +110,27 @@
   <button type="submit" class="btn-primary">{{ t('listControls.applySort') }}</button>
   {{ reset_link('/contracts/', dict(filter_values, sort='', dir='asc'), t('listControls.resetSort'), 'reset-sort') }}
 </form>
+</div>
 
-<section id="contracts-totals" class="detail-section contracts-totals">
-  <h2>{{ t('contracts.total') }}</h2>
-  <p>{{ t('contracts.count', count=totals.count) }} · {{ figures(totals) }}
-    · {{ t('contracts.open') }} {{ totals.open | eur }}
-    {% if totals.cancelled %}<span class="muted small"> · {{ t('contracts.cancelledCount', count=totals.cancelled) }}</span>{% endif %}</p>
+<section id="contracts-totals" class="stat-tiles contracts-tiles" aria-label="{{ t('contracts.total') }}">
+  {{ tile('all', t('contracts.total'), totals) }}
+  {% for section in sections %}{{ tile(section.key, t('contracts.section.' ~ section.key), section.totals) }}{% endfor %}
 </section>
 
+{# The figures are in the tiles above; a section is its heading and its table, an empty one a single line. #}
 {% for section in sections %}
-{% set heading = t('contracts.section.' ~ section.key) ~ ' ' %}
-{% if section.key == 'finished' %}
+{% set heading -%}
+{{ t('contracts.section.' ~ section.key) }} <span class="muted small">({{ section.contracts | length }}){% if not section.contracts %} · {{ t('contracts.none') }}{% endif %}</span>
+{%- endset %}
+{% if section.key == 'finished' and section.contracts %}
 <details id="contracts-finished" class="detail-section contracts-section">
-  <summary><h2>{{ heading }}<span class="muted small">({{ section.contracts | length }})</span></h2>
-    <span class="contracts-section-figures">{{ figures(section.totals) }}</span></summary>
-  {% if section.contracts %}{{ contract_table(section.contracts, true) }}{% else %}<p class="muted">{{ t('contracts.none') }}</p>{% endif %}
+  <summary><h2>{{ heading }}</h2></summary>
+  {{ contract_table(section.contracts, true) }}
 </details>
 {% else %}
 <section id="contracts-{{ section.key }}" class="detail-section contracts-section">
-  <h2>{{ heading }}<span class="muted small">({{ section.contracts | length }})</span></h2>
-  <p class="contracts-section-figures">{{ figures(section.totals) }}</p>
-  {% if section.contracts %}{{ contract_table(section.contracts, false) }}{% else %}<p class="muted">{{ t('contracts.none') }}</p>{% endif %}
+  <h2>{{ heading }}</h2>
+  {% if section.contracts %}{{ contract_table(section.contracts, false) }}{% endif %}
 </section>
 {% endif %}
 {% endfor %}

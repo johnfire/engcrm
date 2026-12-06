@@ -269,10 +269,38 @@ def test_the_top_line_and_each_section_total_value_hours_rate_and_collected(worl
     # 2400 + 800 + 500 + 300 + 200 (the cancelled one, the deleted one and the empty one add nothing)
     for text in (eur(4200), "40", eur(60), eur(500)):
         assert text in top, text
-    running = _section(html, "running").split("<table")[0]            # the heading carries count, value and hours
-    assert eur(2400) in running and "40" in running and "1" in running
-    finished = _section(html, "finished").split("<table")[0]
-    assert eur(1000) in finished and "5" in finished                    # 500 + 300 + 200 of five contracts, one cancelled
+    running = _tile(html, "running")                                   # each section's tile: count, value, hours, €/h
+    assert eur(2400) in running and "40 h" in running and eur(60) in running and "(1)" in running
+    finished = _tile(html, "finished")
+    assert eur(1000) in finished and "(5)" in finished                  # 500 + 300 + 200 of five contracts, one cancelled
+    assert _tile(html, "upcoming").count(eur(800)) == 1
+
+
+def _tile(html, key):
+    match = re.search(rf'<a class="stat-tile[^"]*" id="contracts-tile-{key}" href="#contracts-{key}">.*?</a>', html, re.S)
+    assert match, f"no {key} tile"
+    return match.group(0)
+
+
+def test_the_four_figures_sit_in_one_row_of_tiles_at_the_top_and_the_sections_no_longer_repeat_them(world):
+    html = _page(world).text
+    top = re.search(r'id="contracts-totals".*?</section>', html, re.S).group(0)
+    assert re.findall(r'id="contracts-tile-(\w+)"', top) == ["all", "running", "upcoming", "finished"]
+    assert top.index('id="contracts-tile-all"') < top.index(eur(4200))
+    assert "contracts-section-figures" not in html
+
+
+def test_filters_and_sort_share_one_line(world):
+    html = _page(world).text
+    controls = re.search(r'<div class="contracts-controls">.*?</form>\s*<form id="list-sort-form".*?</form>\s*</div>', html, re.S)
+    assert controls and 'name="kind"' in controls.group(0) and 'name="sort"' in controls.group(0)
+
+
+def test_an_empty_section_is_one_line(world):
+    html = _page(world, "&kind=workshop").text                           # no workshop runs now; one is upcoming
+    running = _section(html, "running")
+    assert re.search(r'<h2>[^<]*<span class="muted small">\(0\) · No contracts here\.</span></h2>', running)
+    assert "<table" not in running
 
 
 def test_the_page_counts_exactly_the_sales_the_forecast_counts(world):
