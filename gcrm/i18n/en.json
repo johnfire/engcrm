@@ -1419,6 +1419,8 @@
   "contracts.sort.kind": "Kind",
   "contracts.sort.dates": "Dates",
   "contracts.sort.value": "Value",
+  "contracts.sort.hours": "Hours",
+  "contracts.sort.rate": "€ per hour",
   "contracts.kind.teaching_course": "Teaching course",
   "contracts.kind.workshop": "Workshop",
   "contracts.kind.consulting": "Consulting",

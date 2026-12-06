@@ -13,7 +13,7 @@ from gcrm.sale_series import rate_of
 
 SECTIONS = ("running", "upcoming", "finished")
 # The ways the list can be sorted inside each section. None (no choice) keeps the timing order.
-SORT_KEYS = ("customer", "kind", "dates", "value")
+SORT_KEYS = ("customer", "kind", "dates", "value", "hours", "rate")
 _ZERO = Decimal("0")
 
 # Where a contract's dates come from, best source first: the days the work is done, else the days the
@@ -66,14 +66,14 @@ def _sort_value(contract: dict, key: str):
         return CONTRACT_KINDS.index(kind) if kind in CONTRACT_KINDS else None
     if key == "dates":
         return contract["summary"]["start"]
-    return contract["summary"]["value"]
+    return contract["summary"][key]                 # value, hours or rate; hours and rate are None without hours
 
 
 def sort_contracts(contracts: list[dict], key: str, descending: bool = False) -> list[dict]:
     """The contracts sorted by `key` (one of SORT_KEYS): customer name ignoring case, kind in the order of
-    CONTRACT_KINDS, start date, or value. `descending` turns only that order round; equal ones always follow
-    by customer, then title, and a contract with nothing to sort by (no dates, an unknown kind) is last either
-    way. ValueError for another key."""
+    CONTRACT_KINDS, start date, value, hours, or euros per hour. `descending` turns only that order round;
+    equal ones always follow by customer, then title, and a contract with nothing to sort by (no dates, an
+    unknown kind, no hours recorded) is last either way. ValueError for another key."""
     if key not in SORT_KEYS:
         raise ValueError(f"unknown contract sort {key!r}; one of {', '.join(SORT_KEYS)}")
     tie_order = sorted(contracts, key=lambda c: ((c.get("owner_name") or "").casefold(), c["title"].casefold(), c.get("id", 0)))

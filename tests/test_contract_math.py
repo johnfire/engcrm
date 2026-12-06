@@ -201,8 +201,30 @@ def test_by_value_sorts_on_the_contract_value_and_equal_values_by_customer_then_
     assert _titles(sort_contracts(contracts, "value", descending=True)) == ["big", "a-equal", "b-equal", "small"]
 
 
+def test_by_hours_sorts_on_the_recorded_hours_and_a_contract_without_hours_is_last_either_way():
+    contracts = [contract(pay("1000", hours="20"), title="mid"), contract(pay("1000"), title="no hours"),
+                 contract(pay("1000", hours="4"), title="short"), contract(pay("1000", hours="80"), title="long")]
+    assert _titles(sort_contracts(contracts, "hours")) == ["short", "mid", "long", "no hours"]
+    assert _titles(sort_contracts(contracts, "hours", descending=True)) == ["long", "mid", "short", "no hours"]
+
+
+def test_by_rate_sorts_on_euros_per_hour_not_on_value_and_a_contract_without_hours_is_last_either_way():
+    # the biggest contract pays the least per hour: a rate sort must not follow the value
+    contracts = [contract(pay("9000", hours="300"), title="big-cheap"), contract(pay("500"), title="no hours"),
+                 contract(pay("1200", hours="10"), title="small-dear"), contract(pay("3000", hours="50"), title="middle")]
+    assert _titles(sort_contracts(contracts, "rate")) == ["big-cheap", "middle", "small-dear", "no hours"]
+    assert _titles(sort_contracts(contracts, "rate", descending=True)) == ["small-dear", "middle", "big-cheap", "no hours"]
+
+
+def test_a_cancelled_contract_has_no_hours_or_rate_and_sorts_last_on_both():
+    cancelled = contract(pay("5000", "cancelled", hours="10"), title="cancelled")
+    live = contract(pay("100", hours="1"), title="live")
+    for key in ("hours", "rate"):
+        assert _titles(sort_contracts([cancelled, live], key, descending=True)) == ["live", "cancelled"]
+
+
 def test_an_unknown_sort_is_refused_and_the_known_ones_are_listed():
-    assert SORT_KEYS == ("customer", "kind", "dates", "value")
+    assert SORT_KEYS == ("customer", "kind", "dates", "value", "hours", "rate")
     with pytest.raises(ValueError):
         sort_contracts([], "price")
 

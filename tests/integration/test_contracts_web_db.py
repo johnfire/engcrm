@@ -202,12 +202,32 @@ def test_the_sort_form_shows_the_choice_and_each_form_keeps_the_others_settings(
     html = _page(world, "&sort=dates&dir=desc&kind=workshop").text
     sort_form = re.search(r'<form id="list-sort-form".*?</form>', html, re.S).group(0)
     assert re.search(r'<option value="dates"\s+selected', sort_form) and re.search(r'<option value="desc"\s+selected', sort_form)
-    for option in ("customer", "kind", "dates", "value"):
+    for option in ("customer", "kind", "dates", "value", "hours", "rate"):
         assert f'<option value="{option}"' in sort_form
     assert re.search(r'<input type="hidden" name="kind" value="workshop"', sort_form)        # sorting keeps the filter
     filter_form = re.search(r'<form[^>]*class="contracts-filters".*?</form>', html, re.S).group(0)
     assert re.search(r'<input type="hidden" name="sort" value="dates"', filter_form)          # filtering keeps the sort
     assert re.search(r'<input type="hidden" name="dir" value="desc"', filter_form)
+
+
+def test_the_column_headers_sort_the_list_and_a_second_click_turns_the_order_round(world):
+    head = re.search(r'<thead>.*?</thead>', _page(world).text, re.S).group(0)
+    # nothing chosen yet: dates and customer start low to high, money starts with the most
+    for key, first in (("customer", "asc"), ("dates", "asc"), ("value", "desc"), ("hours", "desc"), ("rate", "desc")):
+        assert re.search(rf'<th class="sortable[^"]*"><a href="/contracts/\?[^"]*sort={key}&amp;dir={first}"', head), key
+    assert "aria-sort" not in head
+    head = re.search(r'<thead>.*?</thead>', _page(world, "&sort=rate&dir=desc&kind=workshop").text, re.S).group(0)
+    rate = re.search(r'<th class="sortable[^"]*" aria-sort="descending"><a href="([^"]+)"', head)
+    assert rate and "sort=rate&amp;dir=asc" in rate.group(1) and "kind=workshop" in rate.group(1)   # keeps the filter
+    assert head.count("aria-sort") == 1
+
+
+def test_sorting_by_hours_or_rate_keeps_every_contract_and_puts_those_without_hours_last(world):
+    for key in ("hours", "rate"):
+        html = _page(world, f"&sort={key}&dir=desc").text
+        assert _titles(_section(html, "running")) == ["Year course AI"]
+        # no finished contract recorded hours: they all sort last, in the customer-then-title order
+        assert _titles(_section(html, "finished")) == ["Done workshop", "Empty shell", "Fell through", "LearnWohl pilot", "Old consulting"]
 
 
 def test_finished_is_collapsed_and_the_others_are_open(world):

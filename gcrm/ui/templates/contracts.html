@@ -14,13 +14,22 @@
 </span>
 {% endmacro %}
 
+{# A column header that sorts the list. The first click starts with `first_dir` (money: the most first), the
+   next one on the same column turns the order round. The filters in the address stay. #}
+{% macro sort_th(key, label, first_dir="asc", cls="") %}
+{%- set active = active_sort == key -%}
+{%- set next_dir = ("asc" if active_dir == "desc" else "desc") if active else first_dir -%}
+{%- set u = request.url.include_query_params(sort=key, dir=next_dir) -%}
+<th class="sortable {{ cls }}"{% if active %} aria-sort="{{ 'ascending' if active_dir == 'asc' else 'descending' }}"{% endif %}><a href="{{ u.path }}?{{ u.query }}">{{ label }}{% if active %}<span class="sort-arrow" aria-hidden="true">{{ '▲' if active_dir == 'asc' else '▼' }}</span>{% endif %}</a></th>
+{%- endmacro %}
+
 {% macro contract_table(contracts, finished) %}
 <div class="table-scroll">
 <table class="contracts-table">
   <thead><tr>
-    <th>{{ t('contracts.col.customer') }}</th><th>{{ t('contracts.col.title') }}</th><th>{{ t('contracts.kind.label') }}</th>
-    <th>{{ t('contracts.col.dates') }}</th><th class="num">{{ t('contracts.col.value') }}</th>
-    <th class="num">{{ t('contracts.col.hours') }}</th><th class="num">{{ t('contracts.col.rate') }}</th>
+    {{ sort_th('customer', t('contracts.col.customer')) }}<th>{{ t('contracts.col.title') }}</th><th>{{ t('contracts.kind.label') }}</th>
+    {{ sort_th('dates', t('contracts.col.dates')) }}{{ sort_th('value', t('contracts.col.value'), 'desc', 'num') }}
+    {{ sort_th('hours', t('contracts.col.hours'), 'desc', 'num') }}{{ sort_th('rate', t('contracts.col.rate'), 'desc', 'num') }}
     <th class="num">{{ t('contracts.col.collected') }}</th>
   </tr></thead>
   <tbody>

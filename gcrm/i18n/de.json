@@ -1419,6 +1419,8 @@
   "contracts.sort.kind": "Art",
   "contracts.sort.dates": "Zeitraum",
   "contracts.sort.value": "Wert",
+  "contracts.sort.hours": "Stunden",
+  "contracts.sort.rate": "€ pro Stunde",
   "contracts.kind.teaching_course": "Kurs",
   "contracts.kind.workshop": "Workshop",
   "contracts.kind.consulting": "Beratung",

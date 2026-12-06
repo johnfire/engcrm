@@ -46,7 +46,7 @@ def contracts_page(
     sort: Optional[str] = Query(default=None),
     dir: Optional[str] = Query(default=None),
 ):
-    """The contracts in their three sections. `sort` (customer, kind, dates or value) and `dir` (asc or desc)
+    """The contracts in their three sections. `sort` (one of SORT_KEYS) and `dir` (asc or desc)
     order each section; without a known sort the sections keep their timing order."""
     active_offer, offers = web_offer_filter(request, offer)
     kind = kind if kind in CONTRACT_KINDS else None            # an unknown kind shows every kind
