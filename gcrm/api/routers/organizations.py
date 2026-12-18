@@ -19,6 +19,7 @@ from gcrm.organization_state import (
 )
 from gcrm.pipeline_days import days_to_customer
 from gcrm.supervisor.organization_opportunity_analysis import analyse_organization_opportunity
+from gcrm.tools.search import geocode
 from gcrm.tools.db_audit import log_audit
 from gcrm.tools.db_contact_dates import contact_span
 from gcrm.tools.db_deals import (
@@ -612,6 +613,8 @@ def _persist_organization_edit(contact_id, text_fields, fit_score, flags=None):
     suppression column -> bool, written as-is since a false flag is meaningful.
     The stage and status are edited on the Deals panel."""
     def empty_none(value):
+        if isinstance(value, float):  # coordinates, not typed text
+            return value
         return value if value and value.strip() else None
 
     score = None
@@ -636,12 +639,28 @@ def _persist_organization_edit(contact_id, text_fields, fit_score, flags=None):
         )
 
 
+def _moved_position(contact_id: int, address: str, city: str, country: str) -> dict:
+    """New map coordinates when the edit changed the address or town, so the pin and the
+    distance sort follow the move; cleared when the new place is not found (better none
+    than the old one). Nothing when neither changed."""
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT address, city FROM contacts WHERE id = %s AND deleted_at IS NULL", (contact_id,))
+        row = cur.fetchone()
+    if row is None or ((address or "").strip() == (row["address"] or "") and (city or "").strip() == (row["city"] or "")):
+        return {}
+    query = ", ".join(part.strip() for part in (address, city) if part and part.strip())
+    position = geocode(query, (country or "DE").strip() or "DE") if query else None
+    return {"latitude": position[0] if position else None, "longitude": position[1] if position else None}
+
+
 @router.post("/{contact_id}/edit")
 def organization_edit(
     contact_id: int,
     request: Request,
     name: str = Form(""),
     city: str = Form(""),
+    address: str = Form(""),
     country: str = Form(""),
     type: str = Form(""),
     do_not_organization: bool = Form(False),
@@ -661,7 +680,7 @@ def organization_edit(
     _admin: str = Depends(require_admin),
 ):
     text_fields = {
-        "name": name, "city": city, "country": country, "type": type,
+        "name": name, "city": city, "address": address, "country": country, "type": type,
         "email": email, "phone": phone, "website": website,
         "preferred_contact_method": preferred_contact_method, "decision_maker": decision_maker,
         "best_visit_time": best_visit_time, "access_notes": access_notes,
@@ -672,6 +691,7 @@ def organization_edit(
         "email_bounced": email_bounced,
         "research_exhausted": research_exhausted,
     }
+    text_fields.update(_moved_position(contact_id, address, city, country))
     _persist_organization_edit(contact_id, text_fields, fit_score, flags)
     log_audit(None, None, "contact.edited", f"contact:{contact_id}", "updated")
     return local_redirect(f"/organizations/{contact_id}", saved="1")

@@ -39,7 +39,7 @@ from gcrm.tools.follow_ups import (
     undo_activity_follow_up,
     undo_legacy_follow_up,
 )
-from gcrm.tools.search import PlacesUnavailable, places_nearby, reverse_geocode
+from gcrm.tools.search import PlacesUnavailable, geocode, places_nearby, reverse_geocode
 
 
 @dataclass(frozen=True)
@@ -225,6 +225,58 @@ def add_organization(user: FieldUser, name: str, city: str = "", address: str = 
     return {"saved": True, "organization_id": organization_id, "said": said}
 
 
+# Columns update_organization may change, with the longest value each holds (the table's limits).
+# The name is deliberately not here: Chris renames an organization himself.
+_EDITABLE = {"address": 500, "city": 100, "type": 60, "phone": 60, "email": 200, "website": 300, "notes": 20000}
+# What a position-changing edit replaces, so undo can put all of it back.
+_PLACE_COLUMNS = ("latitude", "longitude")
+
+
+def update_organization(user: FieldUser, organization_id: int, address: str | None = None, city: str | None = None,
+                        type: str | None = None, phone: str | None = None, email: str | None = None,
+                        website: str | None = None, notes: str | None = None) -> dict:
+    """Correct fields of an existing organization. A field left out stays as it is; an empty
+    string clears it. A new address or town moves the map position with it (looked up again,
+    or cleared when it cannot be found: no position beats the old place's)."""
+    sent = {"address": address, "city": city, "type": type, "phone": phone, "email": email,
+            "website": website, "notes": notes}
+    changes = {column: (value or "").strip() or None for column, value in sent.items() if value is not None}
+    if not changes:
+        raise FieldError("Say what to change: address, city, type, phone, email, website or notes.")
+    for column, value in changes.items():
+        if value and len(value) > _EDITABLE[column]:
+            raise FieldError(f"The {column} is too long (at most {_EDITABLE[column]} characters).")
+    if changes.get("email") and ("@" not in changes["email"] or " " in changes["email"]):
+        raise FieldError("That email address does not look right.")
+    current = _organization(user, organization_id)
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute(f"SELECT {', '.join(list(_EDITABLE) + list(_PLACE_COLUMNS) + ['country'])} FROM contacts WHERE id = %s",
+                    (organization_id,))
+        row = dict(cur.fetchone())
+    changes = {column: value for column, value in changes.items() if value != row[column]}
+    if not changes:
+        return {"saved": False, "said": f"{current['name']} (#{organization_id}) already has exactly that; nothing changed."}
+    before = {column: row[column] for column in list(changes) + list(_PLACE_COLUMNS)}
+    writes = dict(changes)
+    if "address" in changes or "city" in changes:
+        town = changes["city"] if "city" in changes else row["city"]
+        position = geocode(", ".join(part for part in (
+            changes["address"] if "address" in changes else row["address"], town) if part), row["country"] or "DE")
+        writes["latitude"], writes["longitude"] = position if position else (None, None)
+    assignments = ", ".join(f"{column} = %s" for column in writes)
+    with db() as conn:
+        conn.cursor().execute(
+            f"UPDATE contacts SET {assignments}, updated_at = NOW() WHERE id = %s AND workspace_id = %s",
+            list(writes.values()) + [organization_id, user.workspace_id])
+    pin = "" if "latitude" not in writes else (" Map position updated." if writes["latitude"] is not None
+                                                else " The map position could not be found and was cleared.")
+    said = f"Updated {current['name']} (#{organization_id}): " + ", ".join(
+        f"{column} {value or 'cleared'}" for column, value in changes.items()) + "." + pin
+    _journal(user, "organization_edited", organization_id, said, before=before)
+    return {"saved": True, "organization_id": organization_id, "said": said}
+
+
 def add_person(user: FieldUser, organization_id: int, name: str, title: str = "", email: str = "",
                phone: str = "", notes: str = "", met_at: str = "") -> dict:
     """A person met at an organization. An existing one is reported, not duplicated."""
@@ -392,6 +444,14 @@ def undo_last(user: FieldUser) -> dict:
         with db() as conn:
             conn.cursor().execute("UPDATE contacts SET deleted_at = NOW() WHERE id = %s AND workspace_id = %s",
                                   (target, user.workspace_id))
+    elif kind == "organization_edited":
+        restore = {column: value for column, value in (action["before"] or {}).items()
+                   if column in _EDITABLE or column in _PLACE_COLUMNS}
+        if restore:
+            with db() as conn:
+                conn.cursor().execute(
+                    f"UPDATE contacts SET {', '.join(f'{column} = %s' for column in restore)}, updated_at = NOW() "
+                    "WHERE id = %s AND workspace_id = %s", list(restore.values()) + [target, user.workspace_id])
     elif kind == "person_added":
         with db() as conn:
             conn.cursor().execute("UPDATE people SET deleted_at = NOW() WHERE id = %s AND workspace_id = %s",

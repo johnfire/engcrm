@@ -52,6 +52,10 @@ endblock %} {% block main_class %}organization-detail-page{% endblock %} {% bloc
         <label for="organization-city">{{ t('common.city') }}</label>
         <input id="organization-city" type="text" name="city" value="{{ organization.city or '' }}" />
       </div>
+      <div class="field-row field-row--wide">
+        <label for="organization-address">{{ t('common.address') }}</label>
+        <input id="organization-address" type="text" name="address" maxlength="500" value="{{ organization.address or '' }}" />
+      </div>
       <div class="field-row">
         <label for="organization-country">{{ t('research.country') }}</label>
         <input

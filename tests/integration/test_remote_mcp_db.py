@@ -63,7 +63,7 @@ def test_a_token_lists_only_the_field_tools_and_saves_as_its_user(account):
         tools = _rpc(client, "tools/list", token=token).json()["result"]["tools"]
         assert sorted(t["name"] for t in tools) == [
             "add_organization", "add_person", "businesses_here", "find_organization", "log_activity",
-            "set_next_step", "set_ratings", "undo_last", "where_am_i"]
+            "set_next_step", "set_ratings", "undo_last", "update_organization", "where_am_i"]
 
         saved = _rpc(client, "tools/call", {"name": "add_organization",
                                             "arguments": {"name": "Bäckerei Maier", "city": "Landsberg"}},

@@ -363,3 +363,67 @@ def test_undo_restores_a_cleared_step_that_had_no_follow_up_behind_it(chris):
     field.undo_last(chris)
     assert get_deals("organization", organization, chris.workspace_id)[0]["next_step"] == "Old plan"
     assert _tasks() == []
+
+
+# --- correcting an organization -----------------------------------------------------
+
+def _stored(organization_id: int) -> dict:
+    return _rows("SELECT address, city, phone, latitude, longitude FROM contacts WHERE id = %s", organization_id)[0]
+
+
+def test_updating_an_address_moves_the_position_and_undo_puts_both_back(chris):
+    organization = field.add_organization(chris, "BFZ Baierbrunner München", city="München",
+                                          address="Landaubogen 10, 81373 München", latitude=48.1, longitude=11.5)["organization_id"]
+    with patch("gcrm.mcp.field.geocode", return_value=(48.09, 11.52)) as lookup:
+        result = field.update_organization(chris, organization, address="Baierbrunner Str. 27–29, 81379 München")
+    assert result["saved"] and "Baierbrunner Str. 27–29" in result["said"]
+    assert lookup.call_args.args[0] == "Baierbrunner Str. 27–29, 81379 München, München"
+    assert _stored(organization)["address"] == "Baierbrunner Str. 27–29, 81379 München"
+    assert (_stored(organization)["latitude"], _stored(organization)["longitude"]) == (48.09, 11.52)
+    field.undo_last(chris)
+    assert _stored(organization)["address"] == "Landaubogen 10, 81373 München"
+    assert (_stored(organization)["latitude"], _stored(organization)["longitude"]) == (48.1, 11.5)
+
+
+def test_an_address_that_cannot_be_found_clears_the_position_rather_than_keeping_the_old_one(chris):
+    organization = field.add_organization(chris, "Example GmbH", city="Augsburg", address="Alt 1",
+                                          latitude=48.3, longitude=10.9)["organization_id"]
+    with patch("gcrm.mcp.field.geocode", return_value=None):
+        said = field.update_organization(chris, organization, address="Neu 2")["said"]
+    assert "cleared" in said
+    assert _stored(organization)["latitude"] is None
+
+
+def test_other_fields_leave_the_position_and_the_rest_alone(chris):
+    organization = field.add_organization(chris, "Example GmbH", city="Augsburg", address="Alt 1",
+                                          latitude=48.3, longitude=10.9)["organization_id"]
+    with patch("gcrm.mcp.field.geocode") as lookup:
+        field.update_organization(chris, organization, phone="0821 123")
+    lookup.assert_not_called()
+    stored = _stored(organization)
+    assert (stored["phone"], stored["address"], stored["latitude"]) == ("0821 123", "Alt 1", 48.3)
+
+
+def test_update_refusals_are_said_back(chris):
+    organization = field.add_organization(chris, "Example GmbH", city="Augsburg")["organization_id"]
+    with pytest.raises(FieldError, match="Say what to change"):
+        field.update_organization(chris, organization)
+    with pytest.raises(FieldError, match="too long"):
+        field.update_organization(chris, organization, address="x" * 501)
+    with pytest.raises(FieldError, match="no organization #999999"):
+        field.update_organization(chris, 999999, phone="1")
+    assert "nothing changed" in field.update_organization(chris, organization, city="Augsburg")["said"]
+
+
+def test_the_web_edit_saves_the_address_and_moves_the_pin_only_when_it_changed(chris):
+    from gcrm.api.routers.organizations import _moved_position, _persist_organization_edit
+    organization = field.add_organization(chris, "Example GmbH", city="Augsburg", address="Alt 1",
+                                          latitude=48.3, longitude=10.9)["organization_id"]
+    with patch("gcrm.api.routers.organizations.geocode", return_value=(48.4, 11.0)) as lookup:
+        assert _moved_position(organization, "Alt 1", "Augsburg", "DE") == {}
+        lookup.assert_not_called()
+        moved = _moved_position(organization, "Neu 2", "Augsburg", "DE")
+    assert moved == {"latitude": 48.4, "longitude": 11.0}
+    _persist_organization_edit(organization, {"address": "Neu 2", "city": "Augsburg", **moved}, None)
+    stored = _stored(organization)
+    assert (stored["address"], stored["latitude"], stored["longitude"]) == ("Neu 2", 48.4, 11.0)

@@ -111,6 +111,16 @@ async def add_organization(name: str, city: str = "", address: str = "", type: s
 
 
 @server.tool()
+async def update_organization(organization_id: int, address: str | None = None, city: str | None = None,
+                              type: str | None = None, phone: str | None = None, email: str | None = None,
+                              website: str | None = None, notes: str | None = None) -> dict:
+    """Correct an existing organization. Only the fields given change; an empty string clears one.
+    A new address or town also moves its map position. The name cannot be changed here."""
+    return await _call(field.update_organization, organization_id, address=address, city=city, type=type,
+                       phone=phone, email=email, website=website, notes=notes)
+
+
+@server.tool()
 async def add_person(organization_id: int, name: str, title: str = "", email: str = "", phone: str = "",
                notes: str = "", met_at: str = "") -> dict:
     """Save a person Chris met at an organization."""
