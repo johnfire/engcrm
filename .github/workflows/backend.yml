@@ -112,6 +112,9 @@ jobs:
           context: .
           load: true
           tags: engcrm-release:${{ github.sha }}
+          # The runtime stage starts with `apk upgrade`; from a cached layer it would keep
+          # yesterday's busybox/sqlite and trip the scan below. The builder stage stays cached.
+          no-cache-filters: runtime
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Scan release image
