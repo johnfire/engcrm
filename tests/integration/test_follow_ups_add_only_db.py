@@ -27,7 +27,7 @@ from gcrm.tools.follow_ups import (
 pytestmark = pytest.mark.integration
 
 PHONE = {"Authorization": f"Bearer {create_token('admin')}"}
-EARLY, LATE = date(2026, 12, 4), date(2026, 12, 11)
+EARLY, LATE = date(2036, 12, 4), date(2036, 12, 11)
 
 
 @pytest.fixture
@@ -83,7 +83,7 @@ PROMISE = ("Meet in Friedrichshafen", "active", "commitment", EARLY)
 
 def test_a_typed_activity_promise_is_the_deals_next_step_at_once(deal):
     _promise(deal)
-    assert _next(deal) == ("Meet in Friedrichshafen", "2026-12-04")
+    assert _next(deal) == ("Meet in Friedrichshafen", "2036-12-04")
 
 
 def test_a_promise_without_a_type_does_not_replace_the_step_shown(deal):
@@ -99,7 +99,7 @@ def test_a_new_step_from_the_phone_is_added_beside_the_promise(deal, task_type, 
     _promise(deal)
     answered = _phone_step(deal, "Send quote", LATE, task_type)
     assert _tasks() == [PROMISE, ("Send quote", status, task_type, LATE)]
-    assert (answered["next_step"], answered["next_step_date"]) == ("Meet in Friedrichshafen", "2026-12-04")
+    assert (answered["next_step"], answered["next_step_date"]) == ("Meet in Friedrichshafen", "2036-12-04")
 
 
 @pytest.mark.parametrize("task_type", ["check_in", None])
@@ -143,7 +143,7 @@ def test_done_from_an_old_phone_completes_only_the_earliest(deal):
     _phone_step(deal, "Send quote", LATE, "check_in")
     _phone_step(deal, None)
     assert [row[:2] for row in _tasks()] == [("Meet in Friedrichshafen", "completed"), ("Send quote", "active")]
-    assert _next(deal) == ("Send quote", "2026-12-11")
+    assert _next(deal) == ("Send quote", "2036-12-11")
     _phone_step(deal, None)
     assert _next(deal) == (None, None)
 
@@ -184,7 +184,7 @@ def test_the_card_lists_every_active_follow_up_of_its_deal(deal, web):
 
     card = _card(web, deal)
     assert card.index("Meet in Friedrichshafen") < card.index("Ask about the budget")
-    assert "31.01.2020" in card and "11.12.2026" in card
+    assert "31.01.2020" in card and "11.12.2036" in card
     assert "Commitment" in card and "Check-in" in card
     assert card.count("next-step__due--overdue") == 1 and "Overdue" in card
     for hidden in ("Was completed", "Was dismissed", "Waiting for a type", "Another offer&#39;s step"):
@@ -210,21 +210,21 @@ def test_done_on_the_card_completes_that_follow_up_only_and_returns(deal, web):
     done = web.post(f"/follow-ups/{second}/status", data=form, follow_redirects=False)
     assert done.status_code == 303 and done.headers["location"] == page
     assert [row[:2] for row in _tasks()] == [("Meet in Friedrichshafen", "active"), ("Ask", "completed")]
-    assert _next(deal) == ("Meet in Friedrichshafen", "2026-12-04")
+    assert _next(deal) == ("Meet in Friedrichshafen", "2036-12-04")
     assert web.post(f"/follow-ups/{second}/status", data=form, follow_redirects=False).status_code == 409
 
 
 def test_add_on_the_card_creates_a_follow_up_and_returns(deal, web):
     _promise(deal, due=LATE)
     page = f"/organizations/{deal['contact_id']}"
-    form = {"target": f"deal:{deal['id']}", "task_text": "Send quote", "due_date": "04.12.2026", "next": page}
+    form = {"target": f"deal:{deal['id']}", "task_text": "Send quote", "due_date": "04.12.2036", "next": page}
     refused = web.post("/follow-ups/new", data={**form, "task_type": "someday"}, follow_redirects=False)
     assert refused.status_code == 400 and len(_tasks()) == 1
     added = web.post("/follow-ups/new", data={**form, "task_type": "check_in"}, follow_redirects=False)
     assert added.status_code == 303 and added.headers["location"] == page
     assert _tasks() == [("Meet in Friedrichshafen", "active", "commitment", LATE),
                         ("Send quote", "active", "check_in", EARLY)]
-    assert _next(deal) == ("Send quote", "2026-12-04")
+    assert _next(deal) == ("Send quote", "2036-12-04")
     away = web.post("/follow-ups/new", data={**form, "task_type": "check_in", "next": "https://evil.test/"},
                     follow_redirects=False)
     assert away.headers["location"] == "/follow-ups/"
@@ -251,7 +251,7 @@ def test_the_phone_gets_each_deals_open_follow_ups_earliest_first(deal):
 
     (listed,) = TestClient(app).get(f"/api/contacts/{deal['contact_id']}/deals", headers=PHONE).json()
     assert [(f["task_text"], f["task_type"], f["due_date"]) for f in listed["follow_ups"]] == [
-        ("Send quote", "check_in", "2026-12-04"), ("Meet in Friedrichshafen", "commitment", "2026-12-11")]
+        ("Send quote", "check_in", "2036-12-04"), ("Meet in Friedrichshafen", "commitment", "2036-12-11")]
     assert sorted(listed["follow_ups"][0]) == ["due_date", "id", "task_text", "task_type"]
 
 
@@ -307,7 +307,7 @@ def _hidden_fields(card: str, action: str) -> dict:
 
 
 def _add_and_finish_on_the_card(web, card_of, deal_id: int) -> None:
-    added = {**_hidden_fields(card_of(), "/follow-ups/new"), "task_text": "Send quote", "due_date": "04.12.2026"}
+    added = {**_hidden_fields(card_of(), "/follow-ups/new"), "task_text": "Send quote", "due_date": "04.12.2036"}
     refused = web.post("/follow-ups/new", data={**added, "task_type": "someday"}, follow_redirects=False)
     assert refused.status_code == 400
     assert web.post("/follow-ups/new", data={**added, "task_type": "check_in"},
@@ -322,7 +322,7 @@ def _add_and_finish_on_the_card(web, card_of, deal_id: int) -> None:
 def test_add_and_done_on_the_card_are_written_to_the_history(deal, web):
     _add_and_finish_on_the_card(web, lambda: _card(web, deal), deal["id"])
     assert _history("interactions", "contact_id", deal["contact_id"]) == [
-        ("next_step", "Send quote (2026-12-04)", deal["offer_id"]),
+        ("next_step", "Send quote (2036-12-04)", deal["offer_id"]),
         ("next_step_done", "✓ Send quote", deal["offer_id"])]
 
 
@@ -336,7 +336,7 @@ def test_a_persons_card_writes_to_their_notes(deal, web):
 
     _add_and_finish_on_the_card(web, card, deal_id)
     assert [row[:2] for row in _history("people_interactions", "person_id", person)] == [
-        ("next_step", "Send quote (2026-12-04)"), ("next_step_done", "✓ Send quote")]
+        ("next_step", "Send quote (2036-12-04)"), ("next_step_done", "✓ Send quote")]
 
 
 def test_the_follow_ups_page_writes_no_history_as_before(deal, web):
