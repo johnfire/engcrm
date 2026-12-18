@@ -161,9 +161,10 @@ def test_mobile_note_refuses_bad_visit_details(body):
 
 def test_editing_an_organization_leaves_the_old_visit_columns_alone():
     with patch.object(organizations, "_persist_organization_edit") as persist, \
+         patch.object(organizations, "_moved_position", return_value={}), \
          patch.object(organizations, "log_audit"):
         organizations.organization_edit(
-            7, SimpleNamespace(session={}), name="Acme", city="", country="", type="",
+            7, SimpleNamespace(session={}), name="Acme", city="", address="", country="", type="",
             do_not_organization=False, email_bounced=False, research_exhausted=False, fit_score=None,
             email="", phone="", website="", preferred_contact_method="", decision_maker="",
             best_visit_time="Tue mornings", access_notes="", space_notes="", price_sensitivity="",
