@@ -19,7 +19,6 @@ from gcrm.organization_state import (
 )
 from gcrm.pipeline_days import days_to_customer
 from gcrm.supervisor.organization_opportunity_analysis import analyse_organization_opportunity
-from gcrm.tools.search import geocode
 from gcrm.tools.db_audit import log_audit
 from gcrm.tools.db_contact_dates import contact_span
 from gcrm.tools.db_deals import (
@@ -45,6 +44,7 @@ from gcrm.tools.revenue import (
     revenue_columns_sql,
     revenue_sort_sql,
 )
+from gcrm.tools.search import geocode
 from gcrm.tools.statistics import get_sales
 
 logger = logging.getLogger(__name__)
