@@ -71,7 +71,14 @@ jobs:
       - name: Browser interaction regressions
         run: node --test scripts/security/browser-ui.test.mjs
       - name: Dependency audit
-        run: uv run --with pip-audit pip-audit
+        # orjson 3.13.0 is the newest release and is itself listed as affected by these three
+        # (no fix exists yet). It is only a transitive dependency of langgraph-sdk and langsmith;
+        # gcrm never imports it. Remove the ignores once orjson ships a fixed version.
+        run: >-
+          uv run --with pip-audit pip-audit
+          --ignore-vuln PYSEC-2026-4403
+          --ignore-vuln PYSEC-2026-4405
+          --ignore-vuln PYSEC-2026-4406
       - name: Run unit tests
         run: |
           uv run pytest tests -q -m "not integration and not e2e and not network"
