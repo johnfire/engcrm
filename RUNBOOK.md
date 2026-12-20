@@ -264,6 +264,8 @@ Talk to Claude on the road and it saves straight into EngCRM. Plan and design:
   sudo docker compose run --rm app uv run python scripts/mcp_token.py revoke --id 1
   ```
 
+  Easiest: **Settings → Agent keys** in the web app (your password, then Copy). For Grendel, paste it on the Pi with `python3 ~/grendel-trials/grendel_engcrm.py`, never into its chat.
+
   **Agent keys (full access):** add `--full` to `create`. Such a key also gets the record tools:
   list, read, add, change, delete, restore and erase across the CRM's business records, in your
   workspace only. Users, keys, sessions and backups are not reachable, and nothing sends mail.

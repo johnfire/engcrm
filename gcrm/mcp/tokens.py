@@ -49,18 +49,22 @@ def verify_token(token: str) -> dict | None:
     return dict(row) if row else None
 
 
-def list_tokens() -> list[dict]:
+def list_tokens(user_id: int | None = None) -> list[dict]:
+    """All keys, or one user's."""
     with db() as conn:
         cur = conn.cursor()
         cur.execute("SELECT t.id, u.email, t.label, t.scope, t.created_at, t.last_used_at, t.revoked_at "
-                    "FROM mcp_tokens t JOIN users u ON u.id = t.user_id ORDER BY t.id")
+                    "FROM mcp_tokens t JOIN users u ON u.id = t.user_id "
+                    "WHERE (%s IS NULL OR t.user_id = %s) ORDER BY t.id", (user_id, user_id))
         return [dict(row) for row in cur.fetchall()]
 
 
-def revoke_token(token_id: int) -> bool:
+def revoke_token(token_id: int, user_id: int | None = None) -> bool:
+    """Revoke a key; with user_id, only if it is that user's."""
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("UPDATE mcp_tokens SET revoked_at = NOW() WHERE id = %s AND revoked_at IS NULL", (token_id,))
+        cur.execute("UPDATE mcp_tokens SET revoked_at = NOW() WHERE id = %s AND revoked_at IS NULL "
+                    "AND (%s IS NULL OR user_id = %s)", (token_id, user_id, user_id))
         revoked = cur.rowcount > 0
     if revoked:
         log_audit(None, None, "mcp_token.revoked", f"token:{token_id}", "revoked")

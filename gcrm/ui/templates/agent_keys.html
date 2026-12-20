@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="{{ request.session.get('ui_language', 'en') }}">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ t('agentKeys.title') }}</title><link rel="stylesheet" href="/static/style.css?v={{ static_version }}"></head>
+<body><main>
+<h1>{{ t('agentKeys.title') }}</h1>
+<p>{{ t('agentKeys.intro') }}</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if new_key %}
+<section class="card" role="status">
+<p><strong>{{ t('agentKeys.once') }}</strong></p>
+<p><code id="new-key">{{ new_key }}</code></p>
+<button type="button" id="copy-key" data-copied="{{ t('agentKeys.copied') }}">{{ t('agentKeys.copy') }}</button>
+</section>
+<script nonce="{{ request.state.csp_nonce }}">
+document.getElementById("copy-key").addEventListener("click", (event) => {
+  const key = document.getElementById("new-key");
+  getSelection().selectAllChildren(key);  // still selected for Ctrl+C if the clipboard is refused
+  navigator.clipboard?.writeText(key.textContent).then(() => { event.target.textContent = event.target.dataset.copied; });
+});
+</script>
+{% endif %}
+<section class="card">
+<form method="post" action="/settings/agent-keys">
+<label>{{ t('agentKeys.nameLabel') }} <input name="label" required maxlength="60"></label>
+<label class="agent-key-scope"><input type="checkbox" name="full" value="1"> {{ t('agentKeys.fullLabel') }}</label>
+<label>{{ t('settings.currentPasswordLabel') }} <input type="password" name="current_password" required autocomplete="current-password"></label>
+<button type="submit">{{ t('agentKeys.create') }}</button>
+</form>
+</section>
+<section class="card"><h2>{{ t('agentKeys.yours') }}</h2>
+{% if not keys %}<p>{{ t('agentKeys.none') }}</p>{% endif %}
+<ul class="sales-list">
+{% for key in keys|reverse %}
+<li><strong>{{ key.label or '—' }}</strong> · {{ t('agentKeys.full') if key.scope == 'full' else t('agentKeys.field') }}
+· {{ t('agentKeys.lastUsed') }}: {{ key.last_used_at|dmy if key.last_used_at else t('agentKeys.never') }}
+{% if key.revoked_at %}· {{ t('agentKeys.revoked') }}{% else %}
+<form method="post" action="/settings/agent-keys/{{ key.id }}/revoke"><button type="submit">{{ t('agentKeys.revoke') }}</button></form>{% endif %}</li>
+{% endfor %}
+</ul></section>
+<p><a href="/settings">{{ t('settings.title') }}</a></p>
+</main></body></html>

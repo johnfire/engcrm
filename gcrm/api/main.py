@@ -21,6 +21,7 @@ from gcrm.api.redirects import local_path
 from gcrm.api.routers import (
     account,
     activity,
+    agent_keys,
     api_account,
     api_activity,
     api_approvals,
@@ -187,6 +188,7 @@ app.include_router(legal.router)
 app.include_router(booking_public.router)
 app.include_router(booking_admin.router)
 app.include_router(account.router)
+app.include_router(agent_keys.router)
 app.include_router(backups.router)
 app.include_router(forecast.router)
 app.include_router(contracts.router)
