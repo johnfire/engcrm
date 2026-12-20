@@ -251,3 +251,24 @@ def test_names_are_found_anywhere_in_the_database(call):
     assert result["found"]["LIGO"]["records"][0]["deleted_at"]
     assert result["not_found"] == ["Niemand_%"]
     assert "no name" in call("find_records", record_type="deals", names=["x"])["error"]
+
+
+def test_a_record_comes_with_my_ratings_and_everything_linked(call, account):
+    organization = _organization(call)
+    person = call("create_record", record_type="people",
+                  values={"name": "Eva Muster", "contact_id": organization})["record"]["id"]
+    call("set_ratings", organization_id=organization, priority=2, short_term_value=3, long_term_value=1)
+    call("set_ratings", person_id=person, priority=1)
+    call("log_activity", note="Visited", organization_id=organization)
+    other = _rows("INSERT INTO users (email, password_hash, role, workspace_id) SELECT 'b@example.test', 'h', "
+                  "'admin', %s RETURNING id", (account["workspace_id"],))[0]["id"]
+    _rows("INSERT INTO contact_user_priorities (user_id, contact_id, priority) VALUES (%s, %s, 6)",
+          (other, organization))
+
+    full = call("get_record", record_type="organizations", record_id=organization)
+    assert full["my_ratings"] == {"priority": 2, "short_term_value": 3, "long_term_value": 1}
+    assert full["related"]["people"]["records"][0]["my_ratings"] == {"priority": 1}
+    assert full["related"]["activities"]["records"][0]["summary"] == "Visited"
+    found = call("find_records", record_type="organizations", names=["beispiel"])
+    assert found["found"]["beispiel"]["records"][0]["my_ratings"]["priority"] == 2
+    assert call("get_record", record_type="people", record_id=person)["my_ratings"] == {"priority": 1}

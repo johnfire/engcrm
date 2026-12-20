@@ -200,13 +200,16 @@ async def list_records(record_type: str, filters: dict | None = None, search: st
 @server.tool()
 async def find_records(record_type: str, names: list[str], per_name: int = 5) -> dict:
     """Look up to 50 names at once, searching every record (organizations, people, offers, shows) and
-    returning the data of each match, deleted ones included (they have deleted_at)."""
+    returning the data of each match with my_ratings, deleted ones included (they have deleted_at).
+    Then get_record with an id gives everything linked to that one."""
     return await _call(records.find_records, record_type, names, per_name=per_name)
 
 
 @server.tool()
 async def get_record(record_type: str, record_id: int) -> dict:
-    """One record with all its fields."""
+    """One record with all its fields. For an organization or person also my_ratings (priority,
+    short-term and long-term value) and everything linked to it: people, history, deals, follow-ups,
+    contracts, payments, drafts, mail, research. Ratings are changed with set_ratings."""
     return await _call(records.get_record, record_type, record_id)
 
 

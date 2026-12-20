@@ -306,10 +306,15 @@ def find_records(user: FieldUser, record_type: str, names: list, per_name: int =
             if not rows:
                 missing.append(name)
                 continue
-            results[name] = {"matches": rows[0]["matches"], "records": [
-                {k: v for k, v in _public(columns, row).items() if v not in (None, "", [], {}, False)}
-                for row in rows]}
-    return {"found": results, "not_found": missing}
+            matched = [_filled(columns, row) for row in rows]
+            if record_type in _RATING_TABLES:
+                for record in matched:
+                    record["my_ratings"] = _ratings(cur, user, record_type, record["id"])
+            results[name] = {"matches": rows[0]["matches"], "records": matched}
+    answer = {"found": results, "not_found": missing}
+    if record_type in _RATING_TABLES:
+        answer["rating_scale"] = _RATING_SCALE
+    return answer
 
 
 def get_record(user: FieldUser, record_type: str, record_id: int) -> dict:
@@ -317,7 +322,81 @@ def get_record(user: FieldUser, record_type: str, record_id: int) -> dict:
     definition = _type(record_type)
     with db() as conn:
         cur = conn.cursor()
-        return {"record": _public(_columns(cur, definition), _row(cur, definition, user, record_id))}
+        result = {"record": _public(_columns(cur, definition), _row(cur, definition, user, record_id))}
+        if record_type in _RELATED:
+            result["my_ratings"] = _ratings(cur, user, record_type, record_id)
+            result["rating_scale"] = _RATING_SCALE
+            result["related"] = _related(cur, user, record_type, record_id)
+    return result
+
+
+# --- everything about one organization or person ----------------------------------
+
+_RATING_TABLES = {"organizations": ("contact_user_priorities", "contact_id"),
+                  "people": ("person_user_priorities", "person_id")}
+_RATING_SCALE = ("priority: 1 best to 6 forget it (people 1 to 5). "
+                 "short_term_value and long_term_value: 3 high, 2 medium, 1 low, 0 zero. Missing = not rated.")
+_PER_SECTION = 30
+# section -> column that points at the organization / at the person ("deal" = reached through its deals)
+_RELATED = {
+    "organizations": {"people": ("contact_id", "linked_contact_id"), "deals": ("contact_id",),
+                      "follow_ups": ("contact_id",), "activities": ("contact_id",),
+                      "email_drafts": ("contact_id",), "inbox_messages": ("matched_contact_id",),
+                      "consent": ("contact_id",), "research_dossiers": ("contact_id",),
+                      "analyses": ("contact_id",), "map_pins": ("contact_id",), "shows": ("venue_contact_id",),
+                      "bookings": ("contact_id",), "contracts": "deal", "sales": "deal", "subscriptions": "deal"},
+    "people": {"person_notes": ("person_id",), "deals": ("person_id",), "follow_ups": ("person_id", "contact_person_id"),
+               "email_drafts": ("person_id",), "bookings": ("person_id",), "contracts": "deal",
+               "sales": "deal", "subscriptions": "deal"},
+}
+
+
+def _filled(columns, row: dict) -> dict:
+    """The row without its empty fields."""
+    return {k: v for k, v in _public(columns, row).items() if v not in (None, "", [], {}, False)}
+
+
+def _ratings(cur, user: FieldUser, record_type: str, record_id: int) -> dict:
+    """The key owner's own priority and values; other users' ratings stay theirs."""
+    table, column = _RATING_TABLES[record_type]
+    cur.execute(sql.SQL("SELECT priority, short_term_value, long_term_value FROM {} WHERE user_id = %s "
+                        "AND {} = %s").format(sql.Identifier(table), sql.Identifier(column)),
+                (user.user_id, record_id))
+    row = cur.fetchone()
+    return {k: v for k, v in dict(row or {}).items() if v is not None}
+
+
+def _related(cur, user: FieldUser, record_type: str, record_id: int) -> dict:
+    """Every section of live rows linked to the record, newest first."""
+    found, deal_ids = {}, []
+    for section, links in _RELATED[record_type].items():
+        definition = TYPES[section]
+        columns = _columns(cur, definition)
+        if links == "deal":
+            conditions, params = [sql.SQL("deal_id = ANY(%s)")], [deal_ids]
+        else:
+            conditions = [sql.SQL("(") + sql.SQL(" OR ").join(
+                sql.SQL("{} = %s").format(sql.Identifier(c)) for c in links) + sql.SQL(")")]
+            params = [record_id] * len(links)
+        removed = _REMOVED_COLUMN.get(definition.remove)
+        if removed:
+            conditions.append(sql.SQL("{} IS NULL").format(sql.Identifier(removed)))
+        cur.execute(sql.SQL("SELECT *, COUNT(*) OVER () AS section_total FROM {} WHERE {} ORDER BY id DESC LIMIT %s")
+                    .format(sql.Identifier(definition.table), sql.SQL(" AND ").join(conditions)),
+                    [*params, _PER_SECTION])
+        rows = cur.fetchall()
+        if not rows:
+            continue
+        if section == "deals":
+            deal_ids = [row["id"] for row in rows]
+        records_found = [_filled(columns, row) for row in rows]
+        if section == "people":
+            for person in records_found:
+                ratings = _ratings(cur, user, "people", person["id"])
+                if ratings:
+                    person["my_ratings"] = ratings
+        found[section] = {"total": rows[0]["section_total"], "records": records_found}
+    return found
 
 
 # --- writing ---------------------------------------------------------------------
