@@ -2,8 +2,7 @@
 
 EngCRM is Chris's CRM. It offers an MCP server so an agent can read and change its records.
 
-**Status (20 December 2026):** the ten field tools are live. The record tools (list, change, delete and so on)
-are built but **not deployed yet**. Until they are, asking for them gives an unknown-tool error.
+**Status (20 December 2026):** all tools below are live. The record tools need a full-access key.
 
 ## What you need
 
@@ -63,7 +62,7 @@ curl -s https://engcrm.christopherrehm.de/mcp/ -H "Authorization: Bearer $ENGCRM
 `log_activity`, `set_next_step`, `set_ratings`, `undo_last`, and `where_am_i` / `businesses_here`
 (these two use Chris's phone position).
 
-**Record tools (full-access key, after deployment):**
+**Record tools (full-access key):**
 
 | Tool | Does |
 |---|---|
