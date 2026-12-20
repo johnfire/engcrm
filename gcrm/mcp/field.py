@@ -46,6 +46,7 @@ from gcrm.tools.search import PlacesUnavailable, geocode, places_nearby, reverse
 class FieldUser:
     user_id: int
     workspace_id: int
+    full: bool = False
 
 
 class FieldError(ValueError):
@@ -434,8 +435,9 @@ def undo_last(user: FieldUser) -> dict:
     """Take back the newest thing this connector saved for this user."""
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("SELECT * FROM mcp_actions WHERE user_id = %s AND undone_at IS NULL ORDER BY id DESC LIMIT 1",
-                    (user.user_id,))
+        # A field key takes back field saves only; record changes belong to full-access keys.
+        cur.execute("SELECT * FROM mcp_actions WHERE user_id = %s AND undone_at IS NULL "
+                    "AND (%s OR kind <> 'record') ORDER BY id DESC LIMIT 1", (user.user_id, user.full))
         action = cur.fetchone()
     if action is None:
         raise FieldError("There is nothing of mine left to undo.")
@@ -472,6 +474,9 @@ def undo_last(user: FieldUser) -> dict:
             undo_legacy_follow_up(target, before["follow_up_undo"], user.workspace_id)
         except ValueError as error:
             raise FieldError(str(error)) from error
+    elif kind == "record":
+        from gcrm.mcp import records  # records imports this module
+        records.undo(user, action)
     else:  # ratings
         before = action["before"] or {}
         setter = set_organization_rating if kind == "organization_ratings" else set_person_rating

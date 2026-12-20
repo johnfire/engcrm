@@ -255,7 +255,7 @@ Talk to Claude on the road and it saves straight into EngCRM. Plan and design:
   (Android shows a notification the whole time) and sends it to `POST /api/me/locations`.
   It turns itself off after 8 hours; logging out turns it off.
 - **Endpoint:** `https://engcrm.christopherrehm.de/mcp/` (mounted in the web app,
-  `gcrm/mcp/remote.py`). Nine field tools only; no email, agents or accounts.
+  `gcrm/mcp/remote.py`). Field tools for any key, record tools for `--full` keys; no email, agents or accounts.
 - **Token** (on the VPS, once per device/connector; shown once):
 
   ```bash
@@ -263,6 +263,13 @@ Talk to Claude on the road and it saves straight into EngCRM. Plan and design:
   sudo docker compose run --rm app uv run python scripts/mcp_token.py list
   sudo docker compose run --rm app uv run python scripts/mcp_token.py revoke --id 1
   ```
+
+  **Agent keys (full access):** add `--full` to `create`. Such a key also gets the record tools:
+  list, read, add, change, delete, restore and erase across the CRM's business records, in your
+  workspace only. Users, keys, sessions and backups are not reachable, and nothing sends mail.
+  Make one key per agent so each can be revoked alone. Deleting asks for `confirm=true`; erasing
+  needs the record's exact name and cannot be undone. Changes are journalled for `undo_last`
+  for 30 days. Design: `docs/plans/2026-12-20-mcp-record-access.md`.
 
 - **Connect Claude:** claude.ai → Customize → Connectors → add a custom connector with the
   URL above (trailing slash) and the request header `Authorization: Bearer <token>`. It then

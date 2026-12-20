@@ -53,7 +53,7 @@ def test_no_tool_runs_without_a_live_token(account):
         assert _initialize(client, token).status_code == 401
 
 
-def test_a_token_lists_only_the_field_tools_and_saves_as_its_user(account):
+def test_a_field_token_saves_as_its_user(account):
     token = create_token(account["id"], "test")
     with TestClient(app) as client:
         response = _initialize(client, token)
@@ -62,8 +62,10 @@ def test_a_token_lists_only_the_field_tools_and_saves_as_its_user(account):
 
         tools = _rpc(client, "tools/list", token=token).json()["result"]["tools"]
         assert sorted(t["name"] for t in tools) == [
-            "add_organization", "add_person", "businesses_here", "find_organization", "log_activity",
-            "set_next_step", "set_ratings", "undo_last", "update_organization", "where_am_i"]
+            "add_organization", "add_person", "businesses_here", "create_record", "delete_record",
+            "describe_data", "erase_record", "find_organization", "get_record", "list_records",
+            "log_activity", "restore_record", "set_next_step", "set_ratings", "undo_last",
+            "update_organization", "update_record", "where_am_i"]
 
         saved = _rpc(client, "tools/call", {"name": "add_organization",
                                             "arguments": {"name": "Bäckerei Maier", "city": "Landsberg"}},

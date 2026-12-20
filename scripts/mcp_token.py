@@ -2,7 +2,7 @@
 Manage tokens for the remote MCP connector (Claude from anywhere, /mcp).
 
 Usage:
-    uv run python scripts/mcp_token.py create --email a@b.com [--label "Claude on my phone"]
+    uv run python scripts/mcp_token.py create --email a@b.com [--label "Claude on my phone"] [--full]
     uv run python scripts/mcp_token.py list
     uv run python scripts/mcp_token.py revoke --id 3
 
@@ -23,7 +23,7 @@ def cmd_create(args) -> int:
     if not user or not user.get("is_active"):
         print(f"No active user {args.email}", file=sys.stderr)
         return 1
-    token = create_token(user["id"], args.label)
+    token = create_token(user["id"], args.label, "full" if args.full else "field")
     print(f"Token for {user['email']} (shown once): {token}", file=sys.stderr)
     print("Created. Header for the connector: Authorization: Bearer <the token above>")
     return 0
@@ -35,7 +35,7 @@ def cmd_list(_args) -> int:
         print("(no tokens)")
     for t in tokens:
         state = "revoked" if t["revoked_at"] else "live"
-        print(f"#{t['id']:<3} {t['email']:<32} {state:<8} {t['label'] or '—':<24} "
+        print(f"#{t['id']:<3} {t['email']:<32} {state:<8} {t['scope']:<6} {t['label'] or '—':<24} "
               f"last_used={t['last_used_at'] or 'never'}")
     return 0
 
@@ -54,6 +54,8 @@ def main() -> int:
     create = sub.add_parser("create")
     create.add_argument("--email", required=True)
     create.add_argument("--label", default="")
+    create.add_argument("--full", action="store_true",
+                        help="also read, add, change and delete records (for agents)")
     create.set_defaults(func=cmd_create)
     sub.add_parser("list").set_defaults(func=cmd_list)
     revoke = sub.add_parser("revoke")

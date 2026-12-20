@@ -29,6 +29,15 @@ def _remove_card_images(image_paths: list[str]) -> int:
     return deleted_count
 
 
+def _scrub_connector_journal(cursor, type_name: str, record_id: int, keys: tuple) -> None:
+    """The connector keeps copies of what it changed for undo; none may outlive an erasure."""
+    kind = "organization%" if type_name == "organizations" else "person%"
+    cursor.execute("DELETE FROM mcp_actions WHERE (target_id = %s AND (before->>'type' = %s OR kind LIKE %s))",
+                   (record_id, type_name, kind))
+    for key in keys:
+        cursor.execute("DELETE FROM mcp_actions WHERE before->'row'->>%s = %s", (key, str(record_id)))
+
+
 def _delete_organization_rows(cursor, contact_id: int) -> list[str]:
     """Remove data linked to one contact and return its card-image filenames."""
     cursor.execute(
@@ -43,6 +52,7 @@ def _delete_organization_rows(cursor, contact_id: int) -> list[str]:
     )
     cursor.execute("DELETE FROM inbox_messages WHERE matched_contact_id = %s", (contact_id,))
     cursor.execute("DELETE FROM contacts WHERE id = %s", (contact_id,))
+    _scrub_connector_journal(cursor, "organizations", contact_id, ("contact_id", "matched_contact_id"))
     return image_paths
 
 
@@ -82,6 +92,7 @@ def erase_person(person_id: int, suppress_reimport: bool = True) -> bool:
             )
             suppressed = True
         cursor.execute("DELETE FROM people WHERE id = %s", (person_id,))
+        _scrub_connector_journal(cursor, "people", person_id, ("person_id",))
     log_audit(None, None, "person.erased", f"person:{person_id}", "suppressed" if suppressed else "erased")
     return True
 
