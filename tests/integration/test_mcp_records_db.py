@@ -229,3 +229,25 @@ def test_a_field_key_undoes_only_field_saves(client, account, call):
     assert phone("undo_last")["undone"] is True
     assert _rows("SELECT deleted_at FROM contacts WHERE id = %s", (organization,))[0]["deleted_at"]
     assert len(call("list_records", record_type="cities")["records"]) == 1
+
+
+def test_lists_give_the_total_and_page_through_everything(call):
+    _rows("INSERT INTO contacts (name, city) SELECT 'Firma ' || n, 'Augsburg' FROM generate_series(1, 120) n")
+    seen, offset = [], 0
+    while offset is not None:
+        page = call("list_records", record_type="organizations", limit=50, offset=offset, fields=["name"])
+        assert page["total"] == 120 and set(page["records"][0]) == {"id", "name"}
+        seen += [r["name"] for r in page["records"]]
+        offset = page["next_offset"]
+    assert len(set(seen)) == 120
+
+
+def test_names_are_found_anywhere_in_the_database(call):
+    _rows("INSERT INTO contacts (name, city) SELECT 'Firma ' || n, 'Augsburg' FROM generate_series(1, 120) n")
+    _rows("INSERT INTO contacts (name, deleted_at) VALUES ('LIGO', NOW())")
+    result = call("find_records", record_type="organizations", names=["firma 1", "LIGO", "Niemand_%"])
+    first = result["found"]["firma 1"]
+    assert first["records"][0]["name"] == "Firma 1" and first["matches"] > 5 and len(first["records"]) == 5
+    assert result["found"]["LIGO"]["records"][0]["deleted_at"]
+    assert result["not_found"] == ["Niemand_%"]
+    assert "no name" in call("find_records", record_type="deals", names=["x"])["error"]

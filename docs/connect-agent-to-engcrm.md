@@ -67,7 +67,8 @@ curl -s https://engcrm.christopherrehm.de/mcp/ -H "Authorization: Bearer $ENGCRM
 | Tool | Does |
 |---|---|
 | `describe_data` | lists record types; with a type, its fields and rules |
-| `list_records` | filter, search, page |
+| `list_records` | filter, search, page; `total` is the real count |
+| `find_records` | give names or parts of names; searches every record and returns the matches |
 | `get_record` | one record |
 | `create_record` / `update_record` | add or change |
 | `delete_record` | shows a preview; deletes only with `confirm=true` |

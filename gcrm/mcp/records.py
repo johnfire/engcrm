@@ -233,12 +233,16 @@ def describe_data(user: FieldUser, record_type: str = "") -> dict:
 
 
 def list_records(user: FieldUser, record_type: str, filters: dict | None = None, search: str = "",
-                 limit: int = 50, offset: int = 0, include_removed: bool = False) -> dict:
+                 limit: int = 50, offset: int = 0, include_removed: bool = False,
+                 fields: list | None = None) -> dict:
     _require_full(user)
     definition = _type(record_type)
     with db() as conn:
         cur = conn.cursor()
         columns = _columns(cur, definition)
+        wrong = [name for name in fields or [] if name not in columns]
+        if wrong:
+            raise FieldError(f"No field {', '.join(wrong)}. Fields: {', '.join(columns)}.")
         conditions, params = _where(definition, user)
         for name, value in (filters or {}).items():
             if name not in columns:
@@ -260,12 +264,52 @@ def list_records(user: FieldUser, record_type: str, filters: dict | None = None,
         order = sql.Identifier("id" if "id" in columns else next(iter(columns)))
         limit, offset = max(1, min(int(limit), 200)), max(0, int(offset))
         try:
+            cur.execute(sql.SQL("SELECT COUNT(*) AS n FROM {}{}").format(sql.Identifier(definition.table), where),
+                        params)
+            total = cur.fetchone()["n"]
             cur.execute(sql.SQL("SELECT * FROM {}{} ORDER BY {} DESC LIMIT %s OFFSET %s").format(
-                sql.Identifier(definition.table), where, order), [*params, limit + 1, offset])
+                sql.Identifier(definition.table), where, order), [*params, limit, offset])
             rows = cur.fetchall()
         except psycopg2.Error as error:
             raise _database_refusal(error) from error
-    return {"records": [_public(columns, row) for row in rows[:limit]], "more": len(rows) > limit}
+    wanted = [c for c in columns if not fields or c in fields or c == "id"]
+    end = offset + len(rows)
+    return {"total": total, "returned": len(rows), "next_offset": end if end < total else None,
+            "records": [_public(wanted, row) for row in rows]}
+
+
+def find_records(user: FieldUser, record_type: str, names: list, per_name: int = 5) -> dict:
+    """Look several names up at once, across every record of the type. Deleted ones are
+    included and carry their deletion date, so "it is not there" is never a guess."""
+    _require_full(user)
+    definition = _type(record_type)
+    wanted = [str(n).strip() for n in names or [] if str(n).strip()]
+    if not 0 < len(wanted) <= 50:
+        raise FieldError("Give between 1 and 50 names.")
+    with db() as conn:
+        cur = conn.cursor()
+        columns = _columns(cur, definition)
+        if "name" not in columns:
+            raise FieldError(f"{record_type} have no name. Use list_records with search.")
+        conditions, params = _where(definition, user)
+        where = sql.SQL(" AND ").join([sql.SQL("name ILIKE %s ESCAPE '!'"), *conditions])
+        removed = _REMOVED_COLUMN.get(definition.remove)
+        # live before deleted, an exact name before a longer one containing it
+        order = sql.SQL("{}lower(name) = lower(%s) DESC, length(name), id").format(
+            sql.SQL("({} IS NOT NULL), ").format(sql.Identifier(removed)) if removed else sql.SQL(""))
+        results, missing = {}, []
+        for name in wanted:
+            cur.execute(sql.SQL("SELECT *, COUNT(*) OVER () AS matches FROM {} WHERE {} ORDER BY {} LIMIT %s").format(
+                sql.Identifier(definition.table), where, order),
+                [f"%{escape_like(name)}%", *params, name, max(1, min(int(per_name), 20))])
+            rows = cur.fetchall()
+            if not rows:
+                missing.append(name)
+                continue
+            results[name] = {"matches": rows[0]["matches"], "records": [
+                {k: v for k, v in _public(columns, row).items() if v not in (None, "", [], {}, False)}
+                for row in rows]}
+    return {"found": results, "not_found": missing}
 
 
 def get_record(user: FieldUser, record_type: str, record_id: int) -> dict:

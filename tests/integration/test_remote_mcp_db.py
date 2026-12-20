@@ -63,7 +63,7 @@ def test_a_field_token_saves_as_its_user(account):
         tools = _rpc(client, "tools/list", token=token).json()["result"]["tools"]
         assert sorted(t["name"] for t in tools) == [
             "add_organization", "add_person", "businesses_here", "create_record", "delete_record",
-            "describe_data", "erase_record", "find_organization", "get_record", "list_records",
+            "describe_data", "erase_record", "find_organization", "find_records", "get_record", "list_records",
             "log_activity", "restore_record", "set_next_step", "set_ratings", "undo_last",
             "update_organization", "update_record", "where_am_i"]
 
